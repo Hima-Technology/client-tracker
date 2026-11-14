@@ -383,19 +383,19 @@
     "id": "c_mqv3i116uyo",
     "name": "Youth Mentorship Resilience Foundation (YMRF)",
     "score": 3,
-    "date": "2026-08-21",
+    "date": "2026-06-26",
     "handle": "ymrf_tanzania",
     "channel": "Instagram",
     "url": "https://www.ymrf.or.tz/home",
-    "contact": "ymrf100@gmail.com",
-    "status": "dm_sent",
+    "contact": "",
+    "status": "new",
     "weak": "Weak Identity & Portfolio Architecture:\nKama taasisi changu inayohusika na vijana na ushauri (Mentorship), tovuti yao inahitaji kuonyesha ushahidi wa picha (visual impact), idadi ya vijana waliowafikia, na success stories. Mara nyingi tovuti hizi zinakuwa ni za kistatiki sana (static) ambazo hazivutii vijana wa sasa kidijitali.\n\nMissing Automated Booking / Mentorship System:\nTovuti haina mfumo rahisi ambapo kijana anaweza kuingia na kuomba kuunganishwa na mshauri (Book a Mentor/Session), au fomu ya kujiunga kama mshauri wa kujitolea (Become a Mentor Form). Kila kitu kinabaki kuwa cha kizamani kwa kutumia email au simu zilizopo chini.\n\nSlow Speed & Image Weight:\nAsasi za vijana huwa zinapenda kupandisha picha nyingi za matukio, makongamano, na warsha. Picha zisipofanyiwa optimization, tovuti inakuwa nzito, inachelewa kufunguka, na inawaumiza vijana kwa kula MB zao za bando la simu",
     "notes": "",
     "swot": {
-      "s": "Branding ya kuona ni imara na ya kitaalamu (logo safi, creative nzuri), wapo hai Instagram wakichapisha maudhui ya matukio (mfano International Women's Day), na misheni wazi ya vijana (Arusha).",
-      "w": "Tovuti (ymrf.or.tz) imekufa lakini bado inatangazwa kwenye bio; Gmail ya bure; uwiano wa wafuasi umepinduka (218 vs 1,348); reach dhaifu.",
-      "o": "Kujenga upya tovuti hai inayounganisha na nguvu ya Instagram yao, Domain Workspace Email, na funnel ya Book a Mentor / Become a Mentor ili kugeuza wafuasi kuwa washiriki na wafadhili.",
-      "t": "Wafadhili kuona link mbovu na kuhoji uaminifu wa asasi; ushindani kutoka asasi nyingine za vijana zenye uwepo thabiti wa kidijitali."
+      "s": "",
+      "w": "Kama taasisi changu inayohusika na vijana na ushauri (Mentorship), tovuti yao inahitaji kuonyesha ushahidi wa picha (visual impact), idadi ya vijana waliowafikia, na success stories. Mara nyingi tovuti hizi zinakuwa ni za kistatiki sana (static) ambazo hazivutii vijana wa sasa kidijitali.",
+      "o": "",
+      "t": ""
     }
   },
   {
@@ -415,44 +415,6 @@
       "w": "",
       "o": "",
       "t": ""
-    }
-  },
-  {
-    "id": "c_mt2qu1dsr1u",
-    "name": "Killipest",
-    "score": 4,
-    "date": "2026-08-21",
-    "handle": "killipest",
-    "channel": "Website",
-    "url": "https://www.killipest.co.tz/",
-    "contact": "Email:info@killipest.co.tz Whatsapp:+255719606776 Call:+255 774 089 251 / +255 719 606 776 Instagram:@killipest",
-    "status": "dm_sent",
-    "weak": "Ukurasa wa mbele (index.php) unatoa error 404 ilhali kurasa za ndani (gallery.php) bado zinaonyesha tovuti ya zamani—tovuti imekwama katikati ya matengenezo (broken mid-maintenance) na menu links zote (Home, About, Service, Contact) zimekufa. Tovuti ni PHP ya kushonwa kwa mkono (hand-coded, hakuna CMS), picha hazijafanyiwa optimization, na wanatumia widget ya kizamani ya Flag Counter inayovujisha data za wageni.",
-    "notes": "Kampuni ya kuua wadudu (pest control), Dar es Salaam. Nimewatumia email tarehe 2026-08-22 kuwaonyesha tatizo la tovuti kukwama kwenye maintenance. Ni biashara ya WhatsApp-first (wa.me/message/OASSWOVT3VPGK1). Saa za kazi: Jumatatu-Ijumaa 08:00-18:00, Jumamosi 08:00-12:00.",
-    "swot": {
-      "s": "Brand imara ya pest control ya ndani, wapo hai kwenye Instagram na WhatsApp, wana huduma iliyo wazi na CTA ya ukaguzi wa bure (free inspection).",
-      "w": "Homepage imevunjika (404), navigation imekufa, hakuna CMS, picha nzito zisizo optimized, na tracker ya nje (Flag Counter).",
-      "o": "Wako wazi katikati ya rebuild—kuna nia hai na uwezekano wa bajeti tayari; muundo wao wa WhatsApp-first uko tayari kwa tovuti ya kisasa inayogeuza wageni kuwa wateja.",
-      "t": "Huenda tayari wana developer anayefanya rebuild; bajeti ya SME; ma-agency wengine wanaweza kuwafikia kwanza."
-    }
-  },
-  {
-    "id": "c_mt2rt1b2ath",
-    "name": "Imara consultance",
-    "score": 5,
-    "date": "2026-08-22",
-    "handle": "",
-    "channel": "",
-    "url": "https://imara-consultants.com/",
-    "contact": "Rajab Omar Rajab | Email:info@imara-consultants.com | Simu:+255 24 2235303 / +255 777 410069 | Vuga Street, Mnazi Mmoja, PO Box 1941 Zanzibar",
-    "status": "dm_sent",
-    "weak": "INASUBIRI UKAGUZI WA MKONO: Sikuweza kukagua tovuti moja kwa moja—inazuia automated access (robots/firewall), sijui kama ni blanket block (ambayo ingeathiri SEO) au ni user-agent block tu. Rajab athibitishe layout, speed, mobile-friendliness, SSL, na ufreshi wa maudhui. NB: email za Yahoo/zanzinet zilizoonekana kwenye directories ni za kuthibitisha, huenda zimepitwa na wakati.",
-    "notes": "Firm ya Certified Public Accountants (CPA-PP) Zanzibar, Vuga Street. Imesajiliwa tangu 1992 (NBAA na Treasury Zanzibar), ni mwanachama wa mtandao wa kimataifa wa SFAI (SFAI Zanzibar). NAMFAHAMU Rajab (partner) binafsi—warm lead yenye access ya moja kwa moja. DM ya Kiswahili imeandaliwa. USICHANGANYE na 'Imara Africa Consulting' ya Barbara Barungi (Nigeria/Kenya/Uganda—kampuni tofauti).",
-    "swot": {
-      "s": "Firm ya heshima yenye leseni kamili (CPA-PP tangu 1992), uanachama wa mtandao wa kimataifa wa SFAI, na muhimu zaidi—uhusiano binafsi na Rajab (partner) unaotoa mlango wa moja kwa moja bila cold outreach.",
-      "w": "Inasubiri ukaguzi wa mkono—sijaweza kuthibitisha udhaifu wa tovuti moja kwa moja.",
-      "o": "Kuunda upya au kuboresha tovuti ilingane na hadhi ya kimataifa ya SFAI, Domain Workspace Emails salama, na SEO bora—kwa firm ya ukaguzi taswira ya kidijitali ni muhimu kwa uaminifu.",
-      "t": "Vuga Street ina firm nyingi za ukaguzi (Khatri, Babvani, n.k.); data ya ukaguzi ni nyeti, inahitaji security hardening."
     }
   }
 ]
