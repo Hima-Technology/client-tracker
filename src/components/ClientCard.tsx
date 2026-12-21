@@ -1,9 +1,10 @@
 import { forwardRef, type HTMLAttributes } from 'react'
-import { AlarmClock } from 'lucide-react'
+import { AlarmClock, ListChecks } from 'lucide-react'
 import { useData } from '@/hooks/useData'
+import { useProjects } from '@/hooks/useProjects'
 import { SWOT, channelIcon } from '@/lib/constants'
 import type { Client } from '@/lib/types'
-import { cn, followUpLabel, followUpState } from '@/lib/utils'
+import { cn, followUpLabel, followUpState, todayISO } from '@/lib/utils'
 import { Avatar, Stars } from './ui'
 
 export function FollowUpChip({ client, className }: { client: Client; className?: string }) {
@@ -44,6 +45,9 @@ interface Props extends HTMLAttributes<HTMLDivElement> {
 
 export const ClientCard = forwardRef<HTMLDivElement, Props>(({ client, dragging, overlay, className, ...rest }, ref) => {
   const { profiles } = useData()
+  const { tasks } = useProjects()
+  const openTasks = tasks.filter(t => t.client_id === client.id && t.status !== 'done')
+  const lateTasks = openTasks.some(t => t.due_on && t.due_on < todayISO())
   const ChannelIcon = channelIcon(client.channel)
   const owner = client.owner_id ? profiles.get(client.owner_id) : null
   const snippet = client.weakness || client.notes
@@ -80,6 +84,13 @@ export const ClientCard = forwardRef<HTMLDivElement, Props>(({ client, dragging,
       <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <Stars value={client.score} size={11} />
         <SwotDots client={client} />
+        {openTasks.length > 0 && (
+          <span title={`${openTasks.length} open task${openTasks.length > 1 ? 's' : ''}${lateTasks ? ', some overdue' : ''}`}
+            className={cn('inline-flex items-center gap-0.5 rounded px-1 text-[10px] font-medium',
+              lateTasks ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-accent-soft text-accent')}>
+            <ListChecks className="size-3" />{openTasks.length}
+          </span>
+        )}
         <FollowUpChip client={client} className="ml-auto" />
       </div>
     </div>

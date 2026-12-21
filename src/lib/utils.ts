@@ -99,3 +99,29 @@ export function toCSV(rows: Record<string, unknown>[]): string {
   // BOM so Excel opens UTF-8 correctly
   return '﻿' + [headers.join(','), ...rows.map(r => headers.map(h => cell(r[h])).join(','))].join('\r\n')
 }
+
+/** Replace-or-append by id (keeps realtime echoes and optimistic writes from duplicating). */
+export function upsertById<T extends { id: string }>(list: T[], row: T): T[] {
+  const i = list.findIndex(x => x.id === row.id)
+  if (i === -1) return [...list, row]
+  const next = list.slice()
+  next[i] = row
+  return next
+}
+
+/** Local Monday 00:00 of the week containing d, shifted by `offset` weeks. */
+export function weekStart(offset = 0, d = new Date()): Date {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  const dow = (x.getDay() + 6) % 7 // Mon = 0
+  x.setDate(x.getDate() - dow + offset * 7)
+  return x
+}
+
+export const isoDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+export function addDays(d: Date, n: number): Date {
+  const x = new Date(d)
+  x.setDate(x.getDate() + n)
+  return x
+}

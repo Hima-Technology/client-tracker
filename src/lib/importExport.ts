@@ -52,6 +52,7 @@ export function parseImport(text: string): ImportRow[] {
         swot_t: str(l.swot_t) || str(l.swot?.t),
         follow_up_on: /^\d{4}-\d{2}-\d{2}$/.test(str(l.follow_up_on)) ? str(l.follow_up_on) : null,
         owner_id: null,
+        project_id: null,
         ...(date ? { created_at: `${date}T12:00:00Z` } : l.created_at ? { created_at: l.created_at } : {}),
       }
     })

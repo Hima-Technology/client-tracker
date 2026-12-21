@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
-import { STAGE } from '@/lib/constants'
-import type { Client, ClientInput, Profile, Status } from '@/lib/types'
+import type { Client, ClientInput, PipelineStage, Profile } from '@/lib/types'
+import { upsertById } from '@/lib/utils'
+import { STAGES } from '@/lib/constants'
+import { useLiveTable } from './useLiveTable'
 import type { parseImport } from '@/lib/importExport'
 
 interface DataState {
@@ -13,12 +15,27 @@ interface DataState {
   reload: () => Promise<void>
   create: (input: ClientInput) => Promise<Client | null>
   update: (id: string, patch: Partial<ClientInput>) => Promise<boolean>
-  move: (id: string, status: Status) => Promise<void>
+  /** Pipeline columns, in board order. */
+  stages: PipelineStage[]
+  /** False until the pipeline columns migration has been run; the board then shows the six built-in columns. */
+  pipelineReady: boolean
+  /** The column a client is in (falls back to the first column of its status). */
+  stageOf: (c: Pick<Client, 'stage_id' | 'status'>) => PipelineStage | undefined
+  move: (id: string, stageId: string) => Promise<void>
+  createStage: (input: Pick<PipelineStage, 'name' | 'kind' | 'color'>) => Promise<boolean>
+  updateStage: (id: string, patch: Partial<Pick<PipelineStage, 'name' | 'kind' | 'color'>>) => Promise<boolean>
+  moveStage: (id: string, dir: -1 | 1) => Promise<void>
+  /** Moves the column's clients to `moveTo` first, so nobody is lost. */
+  deleteStage: (id: string, moveTo: string | null) => Promise<boolean>
   remove: (id: string) => Promise<void>
   importRows: (rows: ReturnType<typeof parseImport>) => Promise<number>
 }
 
 const DataContext = createContext<DataState | null>(null)
+
+/** Ids of the stand-in columns shown before the pipeline migration has run. */
+const BUILTIN = 'builtin:'
+const SETUP = 'In Supabase → SQL Editor, run supabase/migrations/20261225000000_pipeline_stages.sql, then reload.'
 
 const upsertLocal = (list: Client[], c: Client) => {
   const i = list.findIndex(x => x.id === c.id)
@@ -94,17 +111,94 @@ export function DataProvider({ userId, children }: { userId: string; children: R
     return true
   }, [])
 
-  const move = useCallback(async (id: string, status: Status) => {
+  const stagesT = useLiveTable<PipelineStage>('pipeline_stages', 'position')
+  const pipelineReady = stagesT.rows.length > 0
+  const stages = useMemo(() => (pipelineReady
+    ? stagesT.rows.slice().sort((a, b) => a.position - b.position)
+    : STAGES.map((s, position): PipelineStage => ({
+      id: BUILTIN + s.id, name: s.label, kind: s.id, color: s.hex, position, created_by: null, created_at: '',
+    }))), [stagesT.rows, pipelineReady])
+  const stageOf = useCallback(
+    (c: Pick<Client, 'stage_id' | 'status'>) => stages.find(s => s.id === c.stage_id) ?? stages.find(s => s.kind === c.status),
+    [stages],
+  )
+
+  const move = useCallback(async (id: string, stageId: string) => {
     const prev = clientsRef.current.find(c => c.id === id)
-    if (!prev || prev.status === status) return
-    const ok = await update(id, { status })
+    const to = stages.find(s => s.id === stageId)
+    if (!prev || !to || stageOf(prev)?.id === stageId) return
+    const target = (s: PipelineStage) => (pipelineReady ? { stage_id: s.id, status: s.kind } : { status: s.kind })
+    const ok = await update(id, target(to))
     if (ok) {
-      toast(`Moved to ${STAGE[status].label}`, {
+      const back = stageOf(prev)
+      toast(`Moved to ${to.name}`, {
         description: prev.name,
-        action: { label: 'Undo', onClick: () => update(id, { status: prev.status }) },
+        action: back ? { label: 'Undo', onClick: () => update(id, target(back)) } : undefined,
       })
     }
-  }, [update])
+  }, [update, stages, stageOf, pipelineReady])
+
+  const friendlyStage = (msg: string) =>
+    /pipeline_stages_name_unique/.test(msg) ? 'A column with that name already exists.'
+      : /schema cache|does not exist/i.test(msg) ? 'Run the pipeline columns migration in Supabase → SQL Editor first.'
+        : msg
+
+  const createStage = useCallback(async (input: Pick<PipelineStage, 'name' | 'kind' | 'color'>) => {
+    if (!pipelineReady) { toast.error('One-time database update needed', { description: SETUP }); return false }
+    const position = Math.max(-1, ...stagesT.rows.map(s => s.position)) + 1
+    const { data, error } = await supabase.from('pipeline_stages').insert({ ...input, name: input.name.trim(), position }).select().single()
+    if (error) { toast.error('Could not add column', { description: friendlyStage(error.message) }); return false }
+    stagesT.setRows(l => upsertById(l, data as PipelineStage))
+    return true
+  }, [stagesT.rows, stagesT.setRows, pipelineReady])
+
+  const updateStage = useCallback(async (id: string, patch: Partial<Pick<PipelineStage, 'name' | 'kind' | 'color'>>) => {
+    if (id.startsWith(BUILTIN)) { toast.error('One-time database update needed', { description: SETUP }); return false }
+    const prev = stagesT.rows.find(s => s.id === id)
+    if (!prev) return false
+    stagesT.setRows(l => upsertById(l, { ...prev, ...patch }))
+    const { data, error } = await supabase.from('pipeline_stages').update(patch).eq('id', id).select().single()
+    if (error) {
+      stagesT.setRows(l => upsertById(l, prev))
+      toast.error('Could not update column', { description: friendlyStage(error.message) })
+      return false
+    }
+    stagesT.setRows(l => upsertById(l, data as PipelineStage))
+    if (patch.kind) setClients(list => list.map(c => (c.stage_id === id ? { ...c, status: patch.kind! } : c)))
+    return true
+  }, [stagesT.rows, stagesT.setRows])
+
+  const moveStage = useCallback(async (id: string, dir: -1 | 1) => {
+    if (id.startsWith(BUILTIN)) { toast.error('One-time database update needed', { description: SETUP }); return }
+    const i = stages.findIndex(s => s.id === id)
+    if (i === -1 || !stages[i + dir]) return
+    const order = stages.slice()
+    ;[order[i], order[i + dir]] = [order[i + dir], order[i]]
+    const changed = order.map((s, position) => ({ ...s, position })).filter(s => s.position !== stages.find(x => x.id === s.id)!.position)
+    stagesT.setRows(l => changed.reduce(upsertById, l))
+    const results = await Promise.all(changed.map(s => supabase.from('pipeline_stages').update({ position: s.position }).eq('id', s.id)))
+    const failed = results.find(r => r.error)
+    if (failed) { toast.error('Could not reorder columns', { description: failed.error!.message }); stagesT.reload() }
+  }, [stages, stagesT.setRows, stagesT.reload])
+
+  const deleteStage = useCallback(async (id: string, moveTo: string | null) => {
+    if (id.startsWith(BUILTIN)) { toast.error('One-time database update needed', { description: SETUP }); return false }
+    const target = stages.find(s => s.id === moveTo)
+    const inIt = clientsRef.current.filter(c => stageOf(c)?.id === id)
+    if (inIt.length) {
+      if (!target) return false
+      const { error } = await supabase.from('clients').update({ stage_id: target.id }).in('id', inIt.map(c => c.id))
+      if (error) { toast.error('Could not move the clients', { description: error.message }); return false }
+      setClients(list => list.map(c => (inIt.some(x => x.id === c.id) ? { ...c, stage_id: target.id, status: target.kind } : c)))
+    }
+    const { error, count } = await supabase.from('pipeline_stages').delete({ count: 'exact' }).eq('id', id)
+    if (error || !count) {
+      toast.error('Could not delete column', { description: error ? friendlyStage(error.message) : undefined })
+      return false
+    }
+    stagesT.setRows(l => l.filter(s => s.id !== id))
+    return true
+  }, [stages, stageOf, stagesT.setRows])
 
   const remove = useCallback(async (id: string) => {
     const prev = clientsRef.current.find(c => c.id === id)
@@ -142,8 +236,12 @@ export function DataProvider({ userId, children }: { userId: string; children: R
   }, [reload])
 
   const value = useMemo(
-    () => ({ clients, profiles, loading, error, reload, create, update, move, remove, importRows }),
-    [clients, profiles, loading, error, reload, create, update, move, remove, importRows],
+    () => ({
+      clients, profiles, loading, error, reload, create, update, move, remove, importRows,
+      stages, pipelineReady, stageOf, createStage, updateStage, moveStage, deleteStage,
+    }),
+    [clients, profiles, loading, error, reload, create, update, move, remove, importRows,
+      stages, pipelineReady, stageOf, createStage, updateStage, moveStage, deleteStage],
   )
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>

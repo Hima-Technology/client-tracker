@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronsUpDown, SearchX } from 'lucide-react'
 import { useData } from '@/hooks/useData'
-import { STAGES, channelIcon } from '@/lib/constants'
+import { channelIcon } from '@/lib/constants'
 import type { Client } from '@/lib/types'
 import { cn, displayName, timeAgo } from '@/lib/utils'
 import { FollowUpChip, SwotDots } from './ClientCard'
-import { Avatar, EmptyState, StageBadge, Stars } from './ui'
+import { Avatar, EmptyState, Stars } from './ui'
+import { ClientStageBadge } from './StageChip'
 
 type Key = 'name' | 'status' | 'score' | 'channel' | 'owner' | 'follow_up_on' | 'updated_at'
-const stageOrder = Object.fromEntries(STAGES.map((s, i) => [s.id, i]))
 
 const COLS: { key: Key; label: string; className?: string }[] = [
   { key: 'name', label: 'Client', className: 'min-w-64' },
@@ -21,13 +21,13 @@ const COLS: { key: Key; label: string; className?: string }[] = [
 ]
 
 export function TableView({ clients, onOpen }: { clients: Client[]; onOpen: (c: Client) => void }) {
-  const { profiles } = useData()
+  const { profiles, stages, stageOf } = useData()
   const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 }>({ key: 'updated_at', dir: -1 })
 
   const rows = useMemo(() => {
     const val = (c: Client): string | number => {
       switch (sort.key) {
-        case 'status': return stageOrder[c.status]
+        case 'status': return stages.indexOf(stageOf(c)!)
         case 'score': return c.score
         case 'owner': return c.owner_id ? displayName(profiles.get(c.owner_id)).toLowerCase() : '￿'
         case 'follow_up_on': return c.follow_up_on ?? '￿'
@@ -39,7 +39,7 @@ export function TableView({ clients, onOpen }: { clients: Client[]; onOpen: (c: 
       const x = val(a), y = val(b)
       return (x < y ? -1 : x > y ? 1 : 0) * sort.dir
     })
-  }, [clients, sort, profiles])
+  }, [clients, sort, profiles, stages, stageOf])
 
   const toggle = (key: Key) =>
     setSort(s => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === 'score' || key === 'updated_at' ? -1 : 1 }))
@@ -85,7 +85,7 @@ export function TableView({ clients, onOpen }: { clients: Client[]; onOpen: (c: 
                     </div>
                     {c.handle && <div className="mt-0.5 text-xs text-muted">{c.handle}</div>}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap"><StageBadge status={c.status} /></td>
+                  <td className="px-4 py-3 whitespace-nowrap"><ClientStageBadge client={c} /></td>
                   <td className="px-4 py-3"><Stars value={c.score} size={12} /></td>
                   <td className="px-4 py-3 whitespace-nowrap text-muted">
                     {c.channel ? <span className="inline-flex items-center gap-1.5"><ChannelIcon className="size-3.5" />{c.channel}</span> : '—'}

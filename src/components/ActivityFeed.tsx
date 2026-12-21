@@ -1,11 +1,15 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, MessageSquareText, PencilLine, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowRight, ListChecks, MessageSquareText, PencilLine, Sparkles, Trash2 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useData } from '@/hooks/useData'
 import { useActivities } from '@/hooks/useActivities'
 import type { Activity } from '@/lib/types'
 import { displayName, timeAgo } from '@/lib/utils'
-import { Avatar, Button, StageBadge, Textarea } from './ui'
+import { Avatar, Button, Textarea } from './ui'
+import { StageChip } from './StageChip'
+import { STAGE } from '@/lib/constants'
+import type { Status } from '@/lib/types'
+import type { ReactNode } from 'react'
 
 export function ActivityItem({ activity: a, showClient, onOpenClient, onDelete }: {
   activity: Activity
@@ -13,7 +17,12 @@ export function ActivityItem({ activity: a, showClient, onOpenClient, onDelete }
   onOpenClient?: (id: string) => void
   onDelete?: (id: string) => void
 }) {
-  const { profiles, clients } = useData()
+  const { profiles, clients, stages } = useData()
+  // Prefer the column name recorded at the time; fall back to the built-in stage name for older entries.
+  const chip = (status: Status, name: string | null, faded?: boolean) => {
+    const col = name ? stages.find(s => s.name === name) : null
+    return <StageChip name={name ?? STAGE[status].label} color={col?.color ?? STAGE[status].hex} kind={col?.kind ?? status} className={faded ? 'opacity-70' : undefined} />
+  }
   const actor = a.actor_id ? profiles.get(a.actor_id) : null
   const client = showClient ? clients.find(c => c.id === a.client_id) : null
   const who = <span className="font-medium text-fg">{displayName(actor)}</span>
@@ -23,7 +32,7 @@ export function ActivityItem({ activity: a, showClient, onOpenClient, onDelete }
     </button>
   ) : null
 
-  const Icon = a.kind === 'note' ? MessageSquareText : a.kind === 'status' ? ArrowRight : a.kind === 'created' ? Sparkles : PencilLine
+  const Icon = a.kind === 'task' ? ListChecks : a.kind === 'note' ? MessageSquareText : a.kind === 'status' ? ArrowRight : a.kind === 'created' ? Sparkles : PencilLine
 
   return (
     <li className="group flex gap-3">
@@ -35,12 +44,13 @@ export function ActivityItem({ activity: a, showClient, onOpenClient, onDelete }
       </div>
       <div className="min-w-0 flex-1 text-sm text-muted">
         <p className="leading-6">
-          {a.kind === 'created' && <>{who} added {what ?? 'this client'}{a.to_status && a.to_status !== 'new' && <> in <StageBadge status={a.to_status} /></>}</>}
+          {a.kind === 'created' && <>{who} added {what ?? 'this client'}{a.to_status && a.to_status !== 'new' && <> in {chip(a.to_status, a.to_stage)}</>}</>}
           {a.kind === 'status' && a.to_status && (
-            <>{who} moved {what ?? ''} {a.from_status && <><StageBadge status={a.from_status} className="opacity-70" /> <ArrowRight className="inline size-3" /> </>}<StageBadge status={a.to_status} /></>
+            <>{who} moved {what ?? ''} {a.from_status && <>{chip(a.from_status, a.from_stage, true)} <ArrowRight className="inline size-3" /> </>}{chip(a.to_status, a.to_stage)}</>
           )}
           {a.kind === 'updated' && <>{who} edited {what ?? 'details'}</>}
           {a.kind === 'note' && <>{who} left a note{what && <> on {what}</>}</>}
+          {a.kind === 'task' && <TaskEvent activity={a} who={who} what={what} />}
           <span className="ml-1.5 text-xs text-subtle" title={new Date(a.created_at).toLocaleString()}>· {timeAgo(a.created_at)}</span>
         </p>
         {a.kind === 'note' && (
@@ -104,4 +114,26 @@ export function ActivityFeed({ clientId }: { clientId: string }) {
       )}
     </div>
   )
+}
+
+/** "Usama gave “Record video” to Asha", "Asha completed “Record video”", deletions with a snapshot. */
+function TaskEvent({ activity: a, who, what }: { activity: Activity; who: ReactNode; what: ReactNode }) {
+  const { profiles } = useData()
+  const d = (a.data ?? {}) as Record<string, unknown>
+  const person = (id: unknown) => <b className="font-medium text-fg">{typeof id === 'string' ? displayName(profiles.get(id)) : 'nobody'}</b>
+  const t = <b className="font-medium text-fg">“{a.body}”</b>
+  const on = what ? <> on {what}</> : null
+  switch (d.event) {
+    case 'task_created':
+      return <>{who} added task {t}{d.assignee_id ? <> for {person(d.assignee_id)}</> : null}{on}</>
+    case 'task_assigned':
+      return <>{who} gave {t} to {person(d.to)}{on}</>
+    case 'task_status':
+      return d.to === 'done' ? <>{who} <span className="text-emerald-600 dark:text-emerald-400">completed</span> {t}{on}</>
+        : <>{who} reopened {t}{on}</>
+    case 'task_deleted':
+      return <>{who} <span className="text-rose-600 dark:text-rose-400">deleted</span> task {t}{d.assignee_id ? <> (was {person(d.assignee_id)}'s)</> : null}{on}</>
+    default:
+      return <>{who} edited task {t}{on}</>
+  }
 }

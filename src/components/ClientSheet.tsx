@@ -1,24 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ExternalLink, History, Info, Sparkles, Trash2, X } from 'lucide-react'
+import { ExternalLink, History, Info, Sparkles, Trash2, X, ListChecks } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useData } from '@/hooks/useData'
-import { CHANNELS, STAGES, SWOT } from '@/lib/constants'
+import { useProjects } from '@/hooks/useProjects'
+import { CHANNELS, SWOT } from '@/lib/constants'
 import type { Client, ClientInput } from '@/lib/types'
 import { cn, displayName, formatDate, normalizeUrl, prettyUrl, timeAgo, todayISO } from '@/lib/utils'
 import { ActivityFeed } from './ActivityFeed'
-import { Button, ConfirmDialog, Field, Input, Select, Sheet, StageBadge, Stars, Textarea } from './ui'
+import { ClientTasks } from './tasks/TaskList'
+import { Button, ConfirmDialog, Field, Input, Select, Sheet, Stars, Textarea } from './ui'
+import { ClientStageBadge } from './StageChip'
 
-type Tab = 'details' | 'swot' | 'activity'
+export type ClientSheetTab = 'details' | 'swot' | 'tasks' | 'activity'
+type Tab = ClientSheetTab
 
 const EMPTY: ClientInput = {
   name: '', handle: '', channel: '', url: '', contact: '', status: 'new', score: 3,
-  weakness: '', notes: '', swot_s: '', swot_w: '', swot_o: '', swot_t: '', follow_up_on: null, owner_id: null,
+  weakness: '', notes: '', swot_s: '', swot_w: '', swot_o: '', swot_t: '', follow_up_on: null, owner_id: null, project_id: null,
 }
 
 const toInput = (c: Client): ClientInput => ({
   name: c.name, handle: c.handle, channel: c.channel, url: c.url, contact: c.contact, status: c.status,
   score: c.score, weakness: c.weakness, notes: c.notes, swot_s: c.swot_s, swot_w: c.swot_w,
   swot_o: c.swot_o, swot_t: c.swot_t, follow_up_on: c.follow_up_on, owner_id: c.owner_id,
+  project_id: c.project_id, stage_id: c.stage_id,
 })
 
 const clean = (f: ClientInput): ClientInput => ({
@@ -35,22 +40,26 @@ const FOLLOW_UPS = [
   { label: 'In 2 weeks', days: 14 },
 ]
 
-export function ClientSheet({ open, client, onClose, onCreated }: {
+export function ClientSheet({ open, client, defaultProjectId = null, initialTab = 'details', onClose, onCreated }: {
   open: boolean
   client: Client | null
+  defaultProjectId?: string | null
+  initialTab?: ClientSheetTab
   onClose: () => void
   onCreated: (c: Client) => void
 }) {
   const { session } = useAuth()
-  const { profiles, create, update, remove } = useData()
+  const { profiles, create, update, remove, stages, stageOf, pipelineReady } = useData()
+  const { tabs: projectTabs, projects, tasks } = useProjects()
+  const openTaskCount = client ? tasks.filter(t => t.client_id === client.id && t.status !== 'done').length : 0
   const isNew = !client
   const initial = useMemo(
-    () => (client ? toInput(client) : { ...EMPTY, owner_id: session?.user.id ?? null }),
+    () => (client ? toInput(client) : { ...EMPTY, owner_id: session?.user.id ?? null, project_id: defaultProjectId }),
     // Re-derive only when the server copy changes.
     [client?.id, client?.updated_at],
   )
   const [form, setForm] = useState<ClientInput>(initial)
-  const [tab, setTab] = useState<Tab>('details')
+  const [tab, setTab] = useState<Tab>(client ? initialTab : 'details')
   const [saving, setSaving] = useState(false)
   const [confirm, setConfirm] = useState<'delete' | 'discard' | null>(null)
   const [nameError, setNameError] = useState(false)
@@ -101,7 +110,10 @@ export function ClientSheet({ open, client, onClose, onCreated }: {
   const tabs: { id: Tab; label: string; icon: typeof Info; badge?: string }[] = [
     { id: 'details', label: 'Details', icon: Info },
     { id: 'swot', label: 'SWOT', icon: Sparkles, badge: `${swotCount}/4` },
-    ...(!isNew ? [{ id: 'activity' as const, label: 'Activity', icon: History }] : []),
+    ...(!isNew ? [
+      { id: 'tasks' as const, label: 'Tasks', icon: ListChecks, badge: openTaskCount ? String(openTaskCount) : undefined },
+      { id: 'activity' as const, label: 'Activity', icon: History },
+    ] : []),
   ]
 
   return (
@@ -111,7 +123,7 @@ export function ClientSheet({ open, client, onClose, onCreated }: {
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex items-center gap-2">
-              <StageBadge status={form.status} />
+              <ClientStageBadge client={{ stage_id: form.stage_id ?? null, status: form.status }} />
               {!isNew && (
                 <span className="truncate text-xs text-subtle">
                   Added {formatDate(client.created_at)}
@@ -157,6 +169,10 @@ export function ClientSheet({ open, client, onClose, onCreated }: {
         <div className="scroll-thin flex-1 overflow-y-auto px-5 py-5 sm:px-6">
           <ActivityFeed clientId={client.id} />
         </div>
+      ) : tab === 'tasks' && client ? (
+        <div className="scroll-thin flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+          <ClientTasks client={client} />
+        </div>
       ) : (
         <form onSubmit={save} className="flex min-h-0 flex-1 flex-col"
           onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save() } }}>
@@ -171,8 +187,12 @@ export function ClientSheet({ open, client, onClose, onCreated }: {
                 </Field>
 
                 <Field label="Stage" htmlFor="f-status">
-                  <Select id="f-status" value={form.status} onChange={e => set('status', e.target.value as ClientInput['status'])}>
-                    {STAGES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  <Select id="f-status" value={stageOf({ stage_id: form.stage_id ?? null, status: form.status })?.id ?? ''}
+                    onChange={e => {
+                      const st = stages.find(x => x.id === e.target.value)
+                      if (st) setForm(f => ({ ...f, status: st.kind, ...(pipelineReady ? { stage_id: st.id } : {}) }))
+                    }}>
+                    {stages.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </Select>
                 </Field>
                 <Field label="Priority">
@@ -224,6 +244,21 @@ export function ClientSheet({ open, client, onClose, onCreated }: {
                       className="rounded-md px-2 py-1 text-xs text-muted hover:text-rose-600">Clear</button>
                   )}
                 </div>
+
+                <Field label="Project" htmlFor="f-project" className="sm:col-span-2"
+                  hint="Which of our projects this client belongs to (counts toward its clients and goals).">
+                  <Select id="f-project" value={form.project_id ?? ''} onChange={e => set('project_id', e.target.value || null)}>
+                    <option value="">No project</option>
+                    {projectTabs.map(t => {
+                      const ps = projects.filter(p => p.tab_id === t.id)
+                      return ps.length ? (
+                        <optgroup key={t.id} label={t.name}>
+                          {ps.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </optgroup>
+                      ) : null
+                    })}
+                  </Select>
+                </Field>
 
                 <Field label="Weakness spotted" htmlFor="f-weak" className="sm:col-span-2">
                   <Textarea id="f-weak" value={form.weakness} onChange={e => set('weakness', e.target.value)}

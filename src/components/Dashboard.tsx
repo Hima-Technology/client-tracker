@@ -2,15 +2,16 @@ import { useMemo, type ComponentType, type ReactNode } from 'react'
 import { AlarmClock, CalendarCheck2, History, Percent, Send, Trophy, Users } from 'lucide-react'
 import { useData } from '@/hooks/useData'
 import { useActivities } from '@/hooks/useActivities'
-import { CONTACTED, STAGES, channelIcon } from '@/lib/constants'
+import { CONTACTED, STAGES, STAGE, channelIcon } from '@/lib/constants'
 import type { Client } from '@/lib/types'
 import { cn, followUpState, todayISO } from '@/lib/utils'
 import { FollowUpChip } from './ClientCard'
 import { ActivityItem } from './ActivityFeed'
-import { EmptyState, StageBadge } from './ui'
+import { EmptyState } from './ui'
+import { ClientStageBadge } from './StageChip'
 
 export function Dashboard({ onOpen, onOpenId }: { onOpen: (c: Client) => void; onOpenId: (id: string) => void }) {
-  const { clients } = useData()
+  const { clients, stages, stageOf } = useData()
   const { items: activity, loading: activityLoading } = useActivities(undefined, 12)
 
   const stats = useMemo(() => {
@@ -43,11 +44,16 @@ export function Dashboard({ onOpen, onOpenId }: { onOpen: (c: Client) => void; o
   }, [clients])
 
   const overdue = followUps.filter(c => followUpState(c) === 'overdue').length
-  const maxStage = Math.max(1, ...Object.values(stats.byStage))
+  const perColumn = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const c of clients) { const s = stageOf(c); if (s) m.set(s.id, (m.get(s.id) ?? 0) + 1) }
+    return m
+  }, [clients, stageOf])
+  const maxColumn = Math.max(1, ...perColumn.values())
   const maxChannel = Math.max(1, ...stats.channels.map(c => c[1]))
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-4 px-4 py-5 sm:px-6">
+    <div className="w-full space-y-4 px-4 py-5 sm:px-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi icon={Users} label="Total clients" value={clients.length} sub={`+${stats.newThisMonth} this month`} />
         <Kpi icon={Send} label="Contacted" value={stats.contacted}
@@ -61,14 +67,14 @@ export function Dashboard({ onOpen, onOpenId }: { onOpen: (c: Client) => void; o
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Pipeline" icon={Percent} className="lg:col-span-2">
           <div className="space-y-2.5">
-            {STAGES.map(s => {
-              const n = stats.byStage[s.id]
+            {stages.map(s => {
+              const n = perColumn.get(s.id) ?? 0
               return (
-                <div key={s.id} className="grid grid-cols-[96px_1fr_36px] items-center gap-3">
-                  <span className="text-sm text-muted">{s.label}</span>
+                <div key={s.id} className="grid grid-cols-[112px_1fr_36px] items-center gap-3">
+                  <span className="truncate text-sm text-muted" title={`${s.name} (counts as ${STAGE[s.kind].label})`}>{s.name}</span>
                   <div className="h-7 overflow-hidden rounded-lg bg-surface-2">
                     <div className="h-full rounded-lg transition-[width] duration-500"
-                      style={{ width: `${(n / maxStage) * 100}%`, background: s.hex, opacity: n ? 0.85 : 0 }} />
+                      style={{ width: `${(n / maxColumn) * 100}%`, background: s.color, opacity: n ? 0.85 : 0 }} />
                   </div>
                   <span className="text-right text-sm font-semibold tabular-nums">{n}</span>
                 </div>
@@ -111,7 +117,7 @@ export function Dashboard({ onOpen, onOpenId }: { onOpen: (c: Client) => void; o
                       <span className="block truncate font-medium">{c.name}</span>
                       <span className="mt-0.5 block truncate text-xs text-muted">{c.notes || c.weakness || c.handle}</span>
                     </span>
-                    <StageBadge status={c.status} className="hidden sm:inline-flex" />
+                    <ClientStageBadge client={c} className="hidden sm:inline-flex" />
                     <FollowUpChip client={c} />
                   </button>
                 </li>

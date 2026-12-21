@@ -9,5 +9,5 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   // React + supabase-js is ~500 kB unminified; one chunk is fine for an internal tool.
-  build: { chunkSizeWarningLimit: 700 },
+  build: { chunkSizeWarningLimit: 900 },
 })

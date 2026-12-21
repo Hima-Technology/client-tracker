@@ -3,9 +3,10 @@ import { Toaster } from 'sonner'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { AuthProvider, useAuth } from '@/hooks/useAuth'
 import { DataProvider, useData } from '@/hooks/useData'
+import { ProjectsProvider, useProjects } from '@/hooks/useProjects'
 import { useTheme } from '@/hooks/useTheme'
 import { isConfigured } from '@/lib/supabase'
-import type { Client, View } from '@/lib/types'
+import type { AppNotification, Client, View } from '@/lib/types'
 import { followUpState } from '@/lib/utils'
 import { AuthScreen, SetupScreen } from '@/components/AuthScreen'
 import { Header } from '@/components/Header'
@@ -13,7 +14,10 @@ import { Toolbar, type Filters } from '@/components/Toolbar'
 import { Board } from '@/components/Board'
 import { TableView } from '@/components/TableView'
 import { Dashboard } from '@/components/Dashboard'
-import { ClientSheet } from '@/components/ClientSheet'
+import { ClientSheet, type ClientSheetTab } from '@/components/ClientSheet'
+import { ProjectsPage } from '@/components/projects/ProjectsPage'
+import { ProjectView } from '@/components/projects/ProjectView'
+import { MyTasksPage } from '@/components/tasks/TaskList'
 import { Button, EmptyState, hasOpenOverlay } from '@/components/ui'
 
 export default function App() {
@@ -37,7 +41,9 @@ function Gate() {
   if (!session) return <AuthScreen />
   return (
     <DataProvider userId={session.user.id}>
-      <Workspace userId={session.user.id} />
+      <ProjectsProvider>
+        <Workspace userId={session.user.id} />
+      </ProjectsProvider>
     </DataProvider>
   )
 }
@@ -53,23 +59,60 @@ function FullscreenSpinner() {
 const readView = (): View => {
   try {
     const v = localStorage.getItem('ct-view')
-    return v === 'table' || v === 'dashboard' ? v : 'board'
+    return v === 'table' || v === 'dashboard' || v === 'tasks' || v?.startsWith('tab:') ? (v as View) : 'board'
   } catch { return 'board' }
 }
 
 /** Open sheet: an existing client's id, or 'new'. */
-type SheetTarget = { id: string } | { new: true } | null
+type SheetTarget = { id: string; tab?: ClientSheetTab } | { new: true; projectId?: string } | null
 
 function Workspace({ userId }: { userId: string }) {
   const { clients, loading, error, reload } = useData()
-  const [view, setView] = useState<View>(readView)
+  const projectsData = useProjects()
+  const { tabs, projects } = projectsData
+  const [view, setViewRaw] = useState<View>(readView)
+  const [projectId, setProjectId] = useState<string | null>(() => {
+    try { return localStorage.getItem('ct-project') } catch { return null }
+  })
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+  const tabsRef = useRef(tabs)
+  tabsRef.current = tabs
+
+  // Switching views from the header leaves any open project.
+  const setView = (v: View) => { setViewRaw(v); setProjectId(null) }
   const [filters, setFilters] = useState<Filters>({ q: '', owner: 'all', channel: '', dueOnly: false })
   const [sheet, setSheet] = useState<SheetTarget>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    try { localStorage.setItem('ct-view', view) } catch { /* private mode */ }
-  }, [view])
+    try {
+      localStorage.setItem('ct-view', view)
+      if (projectId) localStorage.setItem('ct-project', projectId)
+      else localStorage.removeItem('ct-project')
+    } catch { /* private mode */ }
+  }, [view, projectId])
+
+  const activeTab = view.startsWith('tab:') ? tabs.find(t => `tab:${t.id}` === view) ?? null : null
+  const activeProject = projectId ? projects.find(p => p.id === projectId) ?? null : null
+
+  // A tab or project that no longer exists (deleted by a teammate) falls back gracefully.
+  useEffect(() => {
+    if (projectsData.loading) return
+    if (view.startsWith('tab:') && !activeTab) setView('board')
+    else if (projectId && (!activeProject || `tab:${activeProject.tab_id}` !== view)) setProjectId(null)
+  }, [projectsData.loading, view, activeTab, projectId, activeProject])
+
+  const openProject = (id: string, taskId?: string | null) => {
+    const p = projects.find(x => x.id === id)
+    if (!p) return
+    setViewRaw(`tab:${p.tab_id}`)
+    setProjectId(id)
+    setOpenTaskId(taskId ?? null)
+  }
+  const onNotification = (n: AppNotification) => {
+    if (n.project_id) openProject(n.project_id, n.task_id)
+    else if (n.client_id && clients.some(c => c.id === n.client_id)) setSheet({ id: n.client_id, tab: 'tasks' })
+  }
 
   // Keyboard shortcuts: "/" search, "n" new client, 1/2/3 switch views.
   useEffect(() => {
@@ -82,6 +125,11 @@ function Workspace({ userId }: { userId: string }) {
       else if (e.key === '1') setView('board')
       else if (e.key === '2') setView('table')
       else if (e.key === '3') setView('dashboard')
+      else if (e.key === 't') setView('tasks')
+      else if (/^[4-9]$/.test(e.key)) {
+        const t = tabsRef.current[Number(e.key) - 4]
+        if (t) setView(`tab:${t.id}`)
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -113,8 +161,8 @@ function Workspace({ userId }: { userId: string }) {
 
   return (
     <div className="flex h-dvh flex-col">
-      <Header view={view} onView={setView} />
-      {view !== 'dashboard' && (
+      <Header view={view} onView={setView} onNotification={onNotification} />
+      {(view === 'board' || view === 'table') && (
         <Toolbar filters={filters} onFilters={setFilters} searchRef={searchRef}
           count={filtered.length} total={clients.length} onNew={() => setSheet({ new: true })} />
       )}
@@ -130,15 +178,33 @@ function Workspace({ userId }: { userId: string }) {
           <Board clients={filtered} onOpen={openClient} onNew={() => setSheet({ new: true })} isEmpty={!clients.length} />
         ) : view === 'table' ? (
           <TableView clients={filtered} onOpen={openClient} />
+        ) : view === 'tasks' ? (
+          <MyTasksPage onOpenClient={id => setSheet({ id, tab: 'tasks' })} onOpenProject={id => openProject(id)} />
+        ) : view.startsWith('tab:') ? (
+          projectsData.loading ? <FullscreenSpinner /> : projectsData.error ? (
+            <EmptyState icon={AlertTriangle} title="Couldn't load projects" className="flex-1">
+              <p className="mb-3">{projectsData.error}</p>
+              <p className="mb-3 text-xs">If this is a new setup, run <code>20261221000000_projects.sql</code> and then <code>20261222000000_task_columns.sql</code> <code>20261223000000_unique_tab_names.sql</code> and <code>20261224000000_tab_stages.sql</code>, <code>20261225000000_pipeline_stages.sql</code>, <code>20261226000000_client_tasks.sql</code> in Supabase → SQL Editor.</p>
+              <Button onClick={projectsData.reload}>Try again</Button>
+            </EmptyState>
+          ) : activeProject ? (
+            <ProjectView key={activeProject.id} project={activeProject} onBack={() => setProjectId(null)}
+              onOpenClient={openClient} onNewClient={pid => setSheet({ new: true, projectId: pid })}
+              openTaskId={openTaskId} onTaskOpened={() => setOpenTaskId(null)} />
+          ) : activeTab ? (
+            <ProjectsPage key={activeTab.id} tab={activeTab} onOpenProject={p => openProject(p.id)} onTabDeleted={() => setView('board')} />
+          ) : null
         ) : (
           <Dashboard onOpen={openClient} onOpenId={id => setSheet({ id })} />
         )}
       </main>
 
       <ClientSheet
-        key={sheet ? ('id' in sheet ? sheet.id : 'new') : 'closed'}
+        key={sheet ? ('id' in sheet ? `${sheet.id}:${sheet.tab ?? ''}` : 'new') : 'closed'}
+        initialTab={sheet && 'id' in sheet ? sheet.tab : undefined}
         open={!!sheet && (!('id' in sheet) || !!sheetClient)}
         client={sheetClient}
+        defaultProjectId={sheet && 'new' in sheet ? sheet.projectId ?? null : null}
         onClose={() => setSheet(null)}
         onCreated={c => setSheet({ id: c.id })}
       />

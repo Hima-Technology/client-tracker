@@ -106,3 +106,10 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Boards you can grab and drag sideways (see useDragScroll). */
+@layer components {
+  .pan-board { cursor: grab; }
+  .pan-board.is-panning { cursor: grabbing; user-select: none; }
+  .pan-board.is-panning * { cursor: grabbing !important; }
+}
