@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useProjects } from '@/hooks/useProjects'
-import { GOAL_PRESETS, METRICS } from '@/lib/projects'
+import { GOAL_PRESETS, METRICS, TEAM_GOAL_PRESETS } from '@/lib/projects'
 import type { Goal, GoalInput, GoalMetric } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button, Dialog, Field, Input, Select } from '../ui'
@@ -11,8 +11,11 @@ const EMPTY: GoalInput = { title: '', metric: 'clients_contacted', scope: 'perso
 
 /** The team writes the goal; progress is tracked automatically from pipeline activity and tasks. */
 export function GoalDialog({ open, projectId, goal, onClose }: {
-  open: boolean; projectId: string; goal?: Goal | null; onClose: () => void
+  /** null = a company-wide team goal. */
+  open: boolean; projectId: string | null; goal?: Goal | null; onClose: () => void
 }) {
+  const team = projectId === null
+  const presets = team ? TEAM_GOAL_PRESETS : GOAL_PRESETS
   const { createGoal, updateGoal, deleteGoal } = useProjects()
   const [form, setForm] = useState<GoalInput>(EMPTY)
   const [range, setRange] = useState(false)
@@ -29,7 +32,7 @@ export function GoalDialog({ open, projectId, goal, onClose }: {
   const autoTitle = () => {
     const m = METRICS[form.metric]
     const n = range && form.max_target ? `${form.target}–${form.max_target}` : `${form.target}`
-    return `${n} ${m.unit}${form.scope === 'person' ? ' each' : ' as a team'}, per week`
+    return `${n} ${m.unit}${form.scope === 'person' ? ' each' : ' as a team'}, ${team ? 'every' : 'per'} week`
   }
   const valid = form.target > 0 && (!range || (form.max_target ?? 0) >= form.target)
 
@@ -37,15 +40,18 @@ export function GoalDialog({ open, projectId, goal, onClose }: {
     e?.preventDefault()
     if (!valid) return
     setBusy(true)
-    const data: GoalInput = { ...form, title: form.title.trim() || autoTitle(), max_target: range ? form.max_target : null }
+    const data: GoalInput = { ...form, title: form.title.trim() || autoTitle(), max_target: range ? form.max_target : null,
+      counts: team ? 'all' : form.counts }
     const ok = goal ? await updateGoal(goal.id, data) : await createGoal(projectId, data)
     setBusy(false)
     if (ok) onClose()
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title={goal ? 'Edit goal' : 'New weekly goal'} className="max-w-lg"
-      description="Write the target; progress is counted automatically every week."
+    <Dialog open={open} onClose={onClose} title={goal ? (team ? 'Edit team goal' : 'Edit goal') : (team ? 'New team goal' : 'New weekly goal')} className="max-w-lg"
+      description={team
+        ? 'For the whole company. It repeats every week (Monday–Sunday) and is counted automatically from the pipeline.'
+        : 'Write the target; progress is counted automatically every week.'}
       footer={<>
         {goal && (
           <Button variant="ghost" className="mr-auto hover:bg-rose-500/10 hover:text-rose-600"
@@ -61,7 +67,7 @@ export function GoalDialog({ open, projectId, goal, onClose }: {
           <div>
             <p className="mb-1.5 text-xs font-medium text-muted">Quick start</p>
             <div className="grid gap-1.5">
-              {GOAL_PRESETS.map(({ icon: Icon, ...p }) => (
+              {presets.map(({ icon: Icon, ...p }) => (
                 <button key={p.title} type="button" onClick={() => { setForm(p); setRange(p.max_target != null) }}
                   className={cn('flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm transition-colors',
                     form.title === p.title ? 'border-accent bg-accent-soft' : 'border-line hover:border-line-strong hover:bg-surface-2')}>
@@ -78,15 +84,17 @@ export function GoalDialog({ open, projectId, goal, onClose }: {
           </Select>
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Who has to hit it">
+        <div className={cn('grid gap-4', !team && 'sm:grid-cols-2')}>
+          <Field label="Who has to hit it" hint={team && form.scope === 'person' ? 'Every active team member gets this target.' : undefined}>
             <Segmented value={form.scope} onChange={v => set('scope', v)}
               options={[{ id: 'person', label: 'Each person' }, { id: 'team', label: 'Whole team' }]} />
           </Field>
-          <Field label="Count clients from" hint={form.metric === 'tasks_done' ? 'Tasks: this project, or all projects.' : undefined}>
-            <Segmented value={form.counts} onChange={v => set('counts', v)}
-              options={[{ id: 'all', label: 'Whole pipeline' }, { id: 'project', label: 'This project' }]} />
-          </Field>
+          {!team && (
+            <Field label="Count clients from" hint={form.metric === 'tasks_done' ? 'Tasks: this project, or all projects.' : undefined}>
+              <Segmented value={form.counts} onChange={v => set('counts', v)}
+                options={[{ id: 'all', label: 'Whole pipeline' }, { id: 'project', label: 'This project' }]} />
+            </Field>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-4">

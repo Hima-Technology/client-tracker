@@ -8,6 +8,7 @@ import { cn, displayName, followUpLabel, todayISO } from '@/lib/utils'
 import { Avatar, Button, EmptyState, Input, Select } from '../ui'
 import { Segmented } from '../projects/bits'
 import { TaskDialog } from '../projects/TaskDialog'
+import { MyWeek } from '../projects/MyWeek'
 
 const byUrgency = (a: Task, b: Task) =>
   (a.due_on ?? '9999').localeCompare(b.due_on ?? '9999') || a.priority - b.priority || a.created_at.localeCompare(b.created_at)
@@ -188,6 +189,8 @@ export function MyTasksPage({ onOpenClient, onOpenProject }: {
           { id: 'all', label: 'Whole team', count: count('all') },
         ]} />
       </div>
+
+      <MyWeek />
 
       {!pending.length && !recentDone.length ? (
         <div className="rounded-2xl border border-dashed border-line bg-surface">

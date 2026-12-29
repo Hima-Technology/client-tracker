@@ -44,7 +44,7 @@ export interface WeekStats {
  * Weekly goal counts for the last `weeks` weeks, for this project's clients and for the whole pipeline.
  * `refreshKey` should change whenever clients or tasks change so the numbers stay current.
  */
-export function useGoalStats(projectId: string, weeks: number, refreshKey: unknown): WeekStats {
+export function useGoalStats(projectId: string | null, weeks: number, refreshKey: unknown): WeekStats {
   const [rows, setRows] = useState<{ project: GoalStatRow[]; all: GoalStatRow[] }>({ project: [], all: [] })
   const [loading, setLoading] = useState(true)
   const from = weekStart(-(weeks - 1))
@@ -56,8 +56,9 @@ export function useGoalStats(projectId: string, weeks: number, refreshKey: unkno
     let alive = true
     const t = setTimeout(async () => {
       const args = { p_from: fromISO, p_to: toISO, p_tz: TZ }
+      // Team goals (no project) only need the whole-pipeline counts.
       const [p, a] = await Promise.all([
-        supabase.rpc('goal_stats', { ...args, p_project: projectId }),
+        projectId ? supabase.rpc('goal_stats', { ...args, p_project: projectId }) : Promise.resolve({ data: [] }),
         supabase.rpc('goal_stats', { ...args, p_project: null }),
       ])
       if (!alive) return

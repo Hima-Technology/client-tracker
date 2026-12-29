@@ -175,14 +175,16 @@ function useOverlay(open: boolean, onClose: () => void) {
   }, [open])
 }
 
-export function Sheet({ open, onClose, children, label }: { open: boolean; onClose: () => void; children: ReactNode; label: string }) {
+export function Sheet({ open, onClose, children, label, className }: {
+  open: boolean; onClose: () => void; children: ReactNode; label: string; className?: string
+}) {
   useOverlay(open, onClose)
   if (!open) return null
   return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/30 backdrop-blur-[2px] animate-fade-in dark:bg-black/60" onClick={onClose} />
       <div role="dialog" aria-modal="true" aria-label={label}
-        className="relative flex h-full w-full max-w-2xl flex-col border-l border-line bg-surface shadow-pop animate-slide-in-right">
+        className={cn('relative flex h-full w-full max-w-2xl flex-col border-l border-line bg-surface shadow-pop animate-slide-in-right', className)}>
         {children}
       </div>
     </div>,

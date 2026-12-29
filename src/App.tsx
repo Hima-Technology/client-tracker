@@ -18,7 +18,7 @@ import { ClientSheet, type ClientSheetTab } from '@/components/ClientSheet'
 import { ProjectsPage } from '@/components/projects/ProjectsPage'
 import { ProjectView } from '@/components/projects/ProjectView'
 import { MyTasksPage } from '@/components/tasks/TaskList'
-import { Button, EmptyState, hasOpenOverlay } from '@/components/ui'
+import { Button, EmptyState, Sheet, hasOpenOverlay } from '@/components/ui'
 
 export default function App() {
   const { dark } = useTheme()
@@ -99,19 +99,21 @@ function Workspace({ userId }: { userId: string }) {
   useEffect(() => {
     if (projectsData.loading) return
     if (view.startsWith('tab:') && !activeTab) setView('board')
-    else if (projectId && (!activeProject || `tab:${activeProject.tab_id}` !== view)) setProjectId(null)
+    // The project drawer closes if its project was deleted (here or by a teammate).
+    if (projectId && !activeProject) setProjectId(null)
   }, [projectsData.loading, view, activeTab, projectId, activeProject])
 
   const openProject = (id: string, taskId?: string | null) => {
     const p = projects.find(x => x.id === id)
     if (!p) return
-    setViewRaw(`tab:${p.tab_id}`)
+    // Opens as a drawer over whatever page you're on, like a client.
     setProjectId(id)
     setOpenTaskId(taskId ?? null)
   }
   const onNotification = (n: AppNotification) => {
     if (n.project_id) openProject(n.project_id, n.task_id)
     else if (n.client_id && clients.some(c => c.id === n.client_id)) setSheet({ id: n.client_id, tab: 'tasks' })
+    else if (n.goal_id) setView('tasks') // My tasks shows "Your week"
   }
 
   // Keyboard shortcuts: "/" search, "n" new client, 1/2/3 switch views.
@@ -184,13 +186,9 @@ function Workspace({ userId }: { userId: string }) {
           projectsData.loading ? <FullscreenSpinner /> : projectsData.error ? (
             <EmptyState icon={AlertTriangle} title="Couldn't load projects" className="flex-1">
               <p className="mb-3">{projectsData.error}</p>
-              <p className="mb-3 text-xs">If this is a new setup, run <code>20261221000000_projects.sql</code> and then <code>20261222000000_task_columns.sql</code> <code>20261223000000_unique_tab_names.sql</code> and <code>20261224000000_tab_stages.sql</code>, <code>20261225000000_pipeline_stages.sql</code>, <code>20261226000000_client_tasks.sql</code> in Supabase → SQL Editor.</p>
+              <p className="mb-3 text-xs">If this is a new setup, run <code>20261221000000_projects.sql</code> and then <code>20261222000000_task_columns.sql</code> <code>20261223000000_unique_tab_names.sql</code> and <code>20261224000000_tab_stages.sql</code>, <code>20261225000000_pipeline_stages.sql</code>, <code>20261226000000_client_tasks.sql</code>, <code>20261229000000_team_goals.sql</code>, <code>20261230000000_goal_reminders.sql</code> in Supabase → SQL Editor.</p>
               <Button onClick={projectsData.reload}>Try again</Button>
             </EmptyState>
-          ) : activeProject ? (
-            <ProjectView key={activeProject.id} project={activeProject} onBack={() => setProjectId(null)}
-              onOpenClient={openClient} onNewClient={pid => setSheet({ new: true, projectId: pid })}
-              openTaskId={openTaskId} onTaskOpened={() => setOpenTaskId(null)} />
           ) : activeTab ? (
             <ProjectsPage key={activeTab.id} tab={activeTab} onOpenProject={p => openProject(p.id)} onTabDeleted={() => setView('board')} />
           ) : null
@@ -198,6 +196,14 @@ function Workspace({ userId }: { userId: string }) {
           <Dashboard onOpen={openClient} onOpenId={id => setSheet({ id })} />
         )}
       </main>
+
+      <Sheet open={!!activeProject} onClose={() => setProjectId(null)} label={activeProject?.name ?? 'Project'} className="max-w-5xl">
+        {activeProject && (
+          <ProjectView key={activeProject.id} project={activeProject} onBack={() => setProjectId(null)}
+            onOpenClient={openClient} onNewClient={pid => setSheet({ new: true, projectId: pid })}
+            openTaskId={openTaskId} onTaskOpened={() => setOpenTaskId(null)} />
+        )}
+      </Sheet>
 
       <ClientSheet
         key={sheet ? ('id' in sheet ? `${sheet.id}:${sheet.tab ?? ''}` : 'new') : 'closed'}

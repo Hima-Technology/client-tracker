@@ -5,6 +5,8 @@ export interface Profile {
   email: string | null
   full_name: string | null
   is_active: boolean
+  /** 'admin' = super admin (sets team goals, manages roles). Missing before the team-goals migration. */
+  role?: 'admin' | 'member'
 }
 
 export interface Client {
@@ -178,7 +180,8 @@ export type GoalMetric = 'clients_added' | 'clients_contacted' | 'clients_in_tal
 
 export interface Goal {
   id: string
-  project_id: string
+  /** null = a team goal for the whole company, set by a super admin. */
+  project_id: string | null
   title: string
   metric: GoalMetric
   /** person: everyone on the project must hit the target; team: the total must. */
@@ -215,8 +218,10 @@ export interface AppNotification {
   id: string
   user_id: string
   actor_id: string | null
-  kind: 'task_assigned' | 'task_unassigned' | 'task_done' | 'task_deleted' | 'project_member' | 'project_lead'
+  kind: 'task_assigned' | 'task_unassigned' | 'task_done' | 'task_deleted' | 'project_member' | 'project_lead' | 'goal_reminder' | 'goal_met'
   project_id: string | null
+  /** Set on goal reminders and congratulations. */
+  goal_id?: string | null
   client_id: string | null
   task_id: string | null
   title: string

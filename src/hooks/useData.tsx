@@ -10,6 +10,11 @@ import type { parseImport } from '@/lib/importExport'
 interface DataState {
   clients: Client[]
   profiles: Map<string, Profile>
+  /** The signed-in person is a super admin. */
+  isAdmin: boolean
+  setRole: (userId: string, role: 'admin' | 'member') => Promise<boolean>
+  /** Super admin: remove someone from the team (keeps their history) or let them back in. */
+  setActive: (userId: string, active: boolean) => Promise<boolean>
   loading: boolean
   error: string | null
   reload: () => Promise<void>
@@ -56,7 +61,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
   const reload = useCallback(async () => {
     const [c, p] = await Promise.all([
       supabase.from('clients').select('*').order('created_at', { ascending: false }),
-      supabase.from('profiles').select('id, email, full_name, is_active'),
+      supabase.from('profiles').select('*'),
     ])
     if (c.error || p.error) {
       setError((c.error ?? p.error)!.message)
@@ -66,6 +71,44 @@ export function DataProvider({ userId, children }: { userId: string; children: R
       setProfiles(new Map((p.data as Profile[]).map(x => [x.id, x])))
     }
     setLoading(false)
+  }, [])
+
+  const isAdmin = profiles.get(userId)?.role === 'admin'
+
+  const setRole = useCallback(async (id: string, role: 'admin' | 'member') => {
+    const { error } = await supabase.rpc('set_member_role', { p_user: id, p_role: role })
+    if (error) {
+      toast.error('Could not change role', {
+        description: /set_member_role|schema cache/i.test(error.message)
+          ? 'Run the team goals script (20261229000000_team_goals.sql) in Supabase first.' : error.message,
+      })
+      return false
+    }
+    setProfiles(m => {
+      const next = new Map(m)
+      const p = next.get(id)
+      if (p) next.set(id, { ...p, role })
+      return next
+    })
+    return true
+  }, [])
+
+  const setActive = useCallback(async (id: string, active: boolean) => {
+    const { error } = await supabase.rpc('set_member_active', { p_user: id, p_active: active })
+    if (error) {
+      toast.error(active ? 'Could not restore access' : 'Could not remove', {
+        description: /set_member_active|schema cache/i.test(error.message)
+          ? 'Run the reminders script (20261230000000_goal_reminders.sql) in Supabase first.' : error.message,
+      })
+      return false
+    }
+    setProfiles(m => {
+      const next = new Map(m)
+      const p = next.get(id)
+      if (p) next.set(id, { ...p, is_active: active, role: active ? p.role : 'member' })
+      return next
+    })
+    return true
   }, [])
 
   useEffect(() => {
@@ -237,10 +280,10 @@ export function DataProvider({ userId, children }: { userId: string; children: R
 
   const value = useMemo(
     () => ({
-      clients, profiles, loading, error, reload, create, update, move, remove, importRows,
+      clients, profiles, isAdmin, setRole, setActive, loading, error, reload, create, update, move, remove, importRows,
       stages, pipelineReady, stageOf, createStage, updateStage, moveStage, deleteStage,
     }),
-    [clients, profiles, loading, error, reload, create, update, move, remove, importRows,
+    [clients, profiles, isAdmin, setRole, setActive, loading, error, reload, create, update, move, remove, importRows,
       stages, pipelineReady, stageOf, createStage, updateStage, moveStage, deleteStage],
   )
 

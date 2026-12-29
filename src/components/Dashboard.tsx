@@ -9,9 +9,10 @@ import { FollowUpChip } from './ClientCard'
 import { ActivityItem } from './ActivityFeed'
 import { EmptyState } from './ui'
 import { ClientStageBadge } from './StageChip'
+import { GoalsPanel } from './projects/GoalsPanel'
 
 export function Dashboard({ onOpen, onOpenId }: { onOpen: (c: Client) => void; onOpenId: (id: string) => void }) {
-  const { clients, stages, stageOf } = useData()
+  const { clients, stages, stageOf, isAdmin } = useData()
   const { items: activity, loading: activityLoading } = useActivities(undefined, 12)
 
   const stats = useMemo(() => {
@@ -54,6 +55,7 @@ export function Dashboard({ onOpen, onOpenId }: { onOpen: (c: Client) => void; o
 
   return (
     <div className="w-full space-y-4 px-4 py-5 sm:px-6">
+      <GoalsPanel canEdit={isAdmin} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi icon={Users} label="Total clients" value={clients.length} sub={`+${stats.newThisMonth} this month`} />
         <Kpi icon={Send} label="Contacted" value={stats.contacted}

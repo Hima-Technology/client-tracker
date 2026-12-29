@@ -50,6 +50,13 @@ export const METRICS: Record<GoalMetric, { label: string; unit: string; icon: Ic
 }
 
 /** One-click starting points matching how the team already talks about targets. */
+/** Company-wide goals from the 2027 plan: 30 client messages a week across three people. */
+export const TEAM_GOAL_PRESETS: (GoalInput & { icon: IconType })[] = [
+  { title: 'Team: 30 potential clients contacted every week', metric: 'clients_contacted', scope: 'team', counts: 'all', target: 30, max_target: null, icon: Users },
+  { title: '10 potential clients contacted each, every week', metric: 'clients_contacted', scope: 'person', counts: 'all', target: 10, max_target: null, icon: Send },
+  { title: '1 new customer won every week', metric: 'clients_won', scope: 'team', counts: 'all', target: 1, max_target: null, icon: Handshake },
+]
+
 export const GOAL_PRESETS: (GoalInput & { icon: IconType })[] = [
   { title: '20 potential clients contacted each, per week', metric: 'clients_contacted', scope: 'person', counts: 'all', target: 20, max_target: null, icon: Send },
   { title: 'Team: 60 potential clients contacted per week', metric: 'clients_contacted', scope: 'team', counts: 'all', target: 60, max_target: null, icon: Users },

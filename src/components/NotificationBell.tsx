@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bell, BellRing, CheckCheck, ListChecks, Trash2, UserCheck, UserMinus, Crown, Users } from 'lucide-react'
+import { Bell, BellRing, CheckCheck, ListChecks, Trash2, UserCheck, UserMinus, Crown, Users, Target, Trophy } from 'lucide-react'
 import { useData } from '@/hooks/useData'
 import { useNotifications } from '@/hooks/useNotifications'
 import type { AppNotification } from '@/lib/types'
@@ -14,6 +14,8 @@ const KIND_ICON: Record<AppNotification['kind'], typeof Bell> = {
   task_deleted: Trash2,
   project_member: Users,
   project_lead: Crown,
+  goal_reminder: Target,
+  goal_met: Trophy,
 }
 
 export function NotificationBell({ userId, onOpen }: { userId: string; onOpen: (n: AppNotification) => void }) {
@@ -62,7 +64,7 @@ export function NotificationBell({ userId, onOpen }: { userId: string; onOpen: (
               return (
                 <li key={n.id}>
                   <button type="button"
-                    onClick={() => { markRead([n.id]); close(); if (n.project_id || n.client_id) onOpen(n) }}
+                    onClick={() => { markRead([n.id]); close(); if (n.project_id || n.client_id || n.goal_id) onOpen(n) }}
                     className={cn('flex w-full gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-surface-2', !n.read_at && 'bg-accent-soft/60')}>
                     <span className="relative h-fit shrink-0">
                       <Avatar profile={actor} size="sm" className="ring-0" />

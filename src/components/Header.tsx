@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import {
   DndContext, PointerSensor, TouchSensor, closestCenter, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core'
-import { ChartColumn, ListChecks, LogOut, Moon, Plus, SquareKanban, Sun, Table2, UserRoundCog } from 'lucide-react'
+import { ChartColumn, ListChecks, LogOut, Moon, Plus, ShieldCheck, SquareKanban, Sun, Table2, UserRoundCog, Users } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useData } from '@/hooks/useData'
 import { useProjects } from '@/hooks/useProjects'
@@ -17,6 +17,7 @@ import { Logo } from './Logo'
 import { ProfileDialog } from './ProfileDialog'
 import { NotificationBell } from './NotificationBell'
 import { TabDialog } from './projects/TabDialog'
+import { TeamDialog } from './TeamDialog'
 
 const VIEWS: { id: View; label: string; icon: typeof Table2; key: string }[] = [
   { id: 'board', label: 'Pipeline', icon: SquareKanban, key: '1' },
@@ -29,8 +30,9 @@ export function Header({ view, onView, onNotification }: {
   view: View; onView: (v: View) => void; onNotification: (n: AppNotification) => void
 }) {
   const { session, signOut } = useAuth()
-  const { profiles } = useData()
+  const { profiles, isAdmin } = useData()
   const { tabs, tasks } = useProjects()
+  const [teamOpen, setTeamOpen] = useState(false)
   const me_ = session?.user.id
   const myOpen = tasks.filter(t => t.assignee_id === me_ && t.status !== 'done')
   const myOverdue = myOpen.some(t => t.due_on && t.due_on < todayISO())
@@ -89,8 +91,10 @@ export function Header({ view, onView, onNotification }: {
                 <div className="border-b border-line px-2.5 pt-1.5 pb-2.5 mb-1">
                   <p className="truncate text-sm font-medium">{displayName(me)}</p>
                   <p className="truncate text-xs text-muted">{session?.user.email}</p>
+                  {isAdmin && <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-accent"><ShieldCheck className="size-3" />Super admin</p>}
                 </div>
                 <MenuItem icon={UserRoundCog} onClick={() => { close(); setProfileOpen(true) }}>Profile & password</MenuItem>
+                <MenuItem icon={Users} onClick={() => { close(); setTeamOpen(true) }}>Team & roles</MenuItem>
                 <MenuItem icon={LogOut} danger onClick={() => { close(); signOut() }}>Sign out</MenuItem>
               </>
             )}
@@ -98,6 +102,7 @@ export function Header({ view, onView, onNotification }: {
         </div>
       </div>
       <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <TeamDialog open={teamOpen} onClose={() => setTeamOpen(false)} />
       <TabDialog open={newTab} onClose={() => setNewTab(false)} onCreated={t => onView(`tab:${t.id}`)} />
     </header>
   )

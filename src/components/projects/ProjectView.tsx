@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import {
-  ArrowLeft, CalendarDays, CircleUserRound, History, LayoutDashboard, Link2, ListChecks, Pencil, Plus,
-  RotateCcw, Trash2, Unlink, Users,
+  CalendarDays, CircleUserRound, History, LayoutDashboard, Link2, ListChecks, Pencil, Plus,
+  RotateCcw, Trash2, Unlink, Users, X,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useData } from '@/hooks/useData'
@@ -30,7 +30,7 @@ export function ProjectView({ project, onBack, onOpenClient, onNewClient, openTa
 }) {
   const { session } = useAuth()
   const me = session!.user.id
-  const { clients, profiles } = useData()
+  const { clients, profiles, isAdmin } = useData()
   const { tasks, members, deleteProject } = useProjects()
   const [section, setSection] = useState<Section>(openTaskId ? 'tasks' : 'overview')
   const [editing, setEditing] = useState(false)
@@ -56,10 +56,7 @@ export function ProjectView({ project, onBack, onOpenClient, onNewClient, openTa
   ]
 
   return (
-    <div className={cn('w-full px-4 py-5 sm:px-6', section === 'tasks' && 'flex min-h-0 flex-1 flex-col')}>
-      <button type="button" onClick={onBack} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg">
-        <ArrowLeft className="size-4" /> All projects
-      </button>
+    <div className={cn('scroll-thin min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6', section === 'tasks' && 'flex flex-col')}>
 
       <header className="mb-4 rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5">
         <div className="flex flex-wrap items-start gap-3">
@@ -84,16 +81,15 @@ export function ProjectView({ project, onBack, onOpenClient, onNewClient, openTa
               )}
             </div>
           </div>
-          {manage && (
-            <div className="flex gap-1">
-              <Button size="sm" onClick={() => setEditing(true)}><Pencil className="size-3.5" />Edit</Button>
-              {project.created_by === me && (
-                <Button size="icon" variant="ghost" aria-label="Delete project" className="hover:bg-rose-500/10 hover:text-rose-600" onClick={() => setConfirmDelete(true)}>
-                  <Trash2 className="size-4" />
-                </Button>
-              )}
-            </div>
-          )}
+          <div className="flex items-center gap-1">
+            {manage && <Button size="sm" onClick={() => setEditing(true)}><Pencil className="size-3.5" />Edit</Button>}
+            {manage && project.created_by === me && (
+              <Button size="icon" variant="ghost" aria-label="Delete project" className="hover:bg-rose-500/10 hover:text-rose-600" onClick={() => setConfirmDelete(true)}>
+                <Trash2 className="size-4" />
+              </Button>
+            )}
+            <Button size="icon" variant="ghost" aria-label="Close" onClick={onBack}><X className="size-4" /></Button>
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -119,7 +115,7 @@ export function ProjectView({ project, onBack, onOpenClient, onNewClient, openTa
 
       {section === 'overview' && (
         <div className="space-y-6">
-          <GoalsPanel project={project} canEdit={isMember} />
+          <GoalsPanel project={project} canEdit={isMember || isAdmin} />
           <TeamWorkload project={project} tasks={projectTasks} people={people} />
         </div>
       )}

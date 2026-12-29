@@ -47,7 +47,8 @@ interface ProjectsState {
   /** Moves the column's tasks to `moveTo` first, so nothing is lost. */
   deleteColumn: (id: string, moveTo: string | null) => Promise<boolean>
 
-  createGoal: (projectId: string, input: GoalInput) => Promise<boolean>
+  /** projectId null = a team goal (super admins only). */
+  createGoal: (projectId: string | null, input: GoalInput) => Promise<boolean>
   updateGoal: (id: string, patch: Partial<GoalInput>) => Promise<boolean>
   deleteGoal: (id: string) => Promise<boolean>
 }
@@ -324,7 +325,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   }, [tasksT.rows, tasksT.setRows, columnsT.rows, columnsT.setRows])
 
   // ── Goals ──
-  const createGoal = useCallback(async (projectId: string, input: GoalInput) => {
+  const createGoal = useCallback(async (projectId: string | null, input: GoalInput) => {
     const { data, error } = await supabase.from('project_goals').insert({ ...input, project_id: projectId }).select().single()
     if (error) { toast.error('Could not add goal', { description: friendly(error.message) }); return false }
     goalsT.setRows(l => upsertById(l, data as Goal))
@@ -339,7 +340,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const deleteGoal = useCallback(async (id: string) => {
     const { error, count } = await supabase.from('project_goals').delete({ count: 'exact' }).eq('id', id)
     if (error || !count) {
-      toast.error('Could not delete goal', { description: error ? friendly(error.message) : 'Only project members can change goals.' })
+      toast.error('Could not delete goal', { description: error ? friendly(error.message) : 'Only project members (or a super admin, for team goals) can change goals.' })
       return false
     }
     goalsT.setRows(l => l.filter(g => g.id !== id))

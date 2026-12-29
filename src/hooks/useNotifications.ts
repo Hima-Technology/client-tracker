@@ -21,7 +21,7 @@ export function useNotifications(userId: string, onOpen: (n: AppNotification) =>
         if (payload.eventType === 'INSERT') {
           const n = payload.new as AppNotification
           setItems(list => (list.some(x => x.id === n.id) ? list : [n, ...list].slice(0, 50)))
-          toast(n.title, { description: n.body, action: n.project_id || n.client_id ? { label: 'Open', onClick: () => onOpenRef.current(n) } : undefined })
+          toast(n.title, { description: n.body, action: n.project_id || n.client_id || n.goal_id ? { label: 'Open', onClick: () => onOpenRef.current(n) } : undefined })
           if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
             const desktop = new Notification(n.title, { body: n.body, tag: n.id })
             desktop.onclick = () => { window.focus(); onOpenRef.current(n) }

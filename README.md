@@ -23,6 +23,7 @@ Outreach pipeline for Hima Tech: track prospects from first audit to won deal, a
 - **Tasks**: anyone can add tasks; only the project lead, project creator or the task's creator can assign them, and the assignee is notified (in-app bell, toast, optional desktop alert)
 - **Permanent project log**: every change is recorded by the database; deleted tasks disappear from the list but stay in the log with a full snapshot and can be restored
 - **Weekly goals**: write targets like *20 contacted each*, *60 as a team* or *1–6 customers won*; progress per person and per team is counted automatically from the pipeline, with an 8-week history
+- **Team goals (super admin)**: company-wide weekly targets that repeat every week, e.g. *30 potential clients contacted as a team* and *10 each*. Shown on Insights; everyone sees their own progress on My tasks. Super admins are managed under the account menu → Team & roles (the first team member starts as super admin). Everyone below a per-person target gets a reminder on Monday, Wednesday and Friday morning (via pg_cron), and a message when they reach it; super admins can also remind everyone now and remove people from the team
 - Light / dark mode, keyboard shortcuts, mobile friendly
 
 Shortcuts: `/` search · `n` new client · `1` `2` `3` switch views · `t` my tasks · `4`–`9` custom tabs · `Ctrl+Enter` save · `Esc` close
@@ -32,7 +33,7 @@ Shortcuts: `/` search · `n` new client · `1` `2` `3` switch views · `t` my ta
 ### 1. Supabase project
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. **SQL Editor** → paste and run `supabase/migrations/20260927000000_init.sql`, then `supabase/migrations/20261221000000_projects.sql`, then `supabase/migrations/20261222000000_task_columns.sql`, then `supabase/migrations/20261223000000_unique_tab_names.sql`, then `supabase/migrations/20261224000000_tab_stages.sql`, then `supabase/migrations/20261225000000_pipeline_stages.sql`, then `supabase/migrations/20261226000000_client_tasks.sql`.
+2. **SQL Editor** → paste and run `supabase/migrations/20260927000000_init.sql`, then `supabase/migrations/20261221000000_projects.sql`, then `supabase/migrations/20261222000000_task_columns.sql`, then `supabase/migrations/20261223000000_unique_tab_names.sql`, then `supabase/migrations/20261224000000_tab_stages.sql`, then `supabase/migrations/20261225000000_pipeline_stages.sql`, then `supabase/migrations/20261226000000_client_tasks.sql`, then `supabase/migrations/20261229000000_team_goals.sql`, then `supabase/migrations/20261230000000_goal_reminders.sql`.
    (Or with the CLI: `supabase link --project-ref <ref> && supabase db push`.)
 3. **Authentication → Sign In / Providers**: turn **off** "Allow new users to sign up". Only invited people get in.
 4. **Authentication → URL Configuration**: set *Site URL* to where the app is hosted (e.g. `https://clients.himatech.co.tz`), and add `http://localhost:5173` to redirect URLs for development.

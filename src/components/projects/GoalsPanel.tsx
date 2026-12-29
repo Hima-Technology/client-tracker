@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Pencil, Plus, Target } from 'lucide-react'
+import { BellRing, ChevronLeft, ChevronRight, Pencil, Plus, Target } from 'lucide-react'
+import { toast } from 'sonner'
+import { supabase } from '@/lib/supabase'
 import { useData } from '@/hooks/useData'
 import { useProjects } from '@/hooks/useProjects'
 import { useGoalStats } from '@/hooks/useProjectInsights'
@@ -36,21 +38,34 @@ function verdict(n: number, g: Goal, elapsed: number): Verdict {
 }
 
 /** The project's people: lead, creator-if-member, and members. */
-export function useProjectPeople(project: Project) {
+export function useProjectPeople(project: Project | undefined) {
   const { members } = useProjects()
   return useMemo(() => {
+    if (!project) return []
     const ids = members.filter(m => m.project_id === project.id).map(m => m.user_id)
     if (project.lead_id && !ids.includes(project.lead_id)) ids.unshift(project.lead_id)
     return ids
-  }, [members, project.id, project.lead_id])
+  }, [members, project?.id, project?.lead_id])
 }
 
-export function GoalsPanel({ project, canEdit }: { project: Project; canEdit: boolean }) {
+/** Everyone active on the team, for company-wide goals. */
+function useTeamPeople() {
+  const { profiles } = useData()
+  return useMemo(() => [...profiles.values()].filter(p => p.is_active).map(p => p.id), [profiles])
+}
+
+/**
+ * Weekly goals that repeat every week. With a project: that project's goals.
+ * Without one: the company's team goals, which only a super admin can change.
+ */
+export function GoalsPanel({ project, canEdit }: { project?: Project; canEdit: boolean }) {
   const { clients, profiles } = useData()
   const { goals, tasks } = useProjects()
-  const people = useProjectPeople(project)
-  const mine = goals.filter(g => g.project_id === project.id)
-  const stats = useGoalStats(project.id, WEEKS, [clients, tasks])
+  const projectPeople = useProjectPeople(project)
+  const teamPeople = useTeamPeople()
+  const people = project ? projectPeople : teamPeople
+  const mine = goals.filter(g => g.project_id === (project?.id ?? null))
+  const stats = useGoalStats(project?.id ?? null, WEEKS, [clients, tasks])
   const [offset, setOffset] = useState(0)
   const [editing, setEditing] = useState<Goal | 'new' | null>(null)
 
@@ -61,7 +76,10 @@ export function GoalsPanel({ project, canEdit }: { project: Project; canEdit: bo
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-semibold"><Target className="size-4 text-muted" />Weekly goals</h3>
+        <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <Target className="size-4 text-muted" />{project ? 'Weekly goals' : 'Team goals'}
+          {!project && <span className="text-xs font-normal text-muted">· repeat every week, Monday to Sunday</span>}
+        </h3>
         <div className="ml-auto flex items-center gap-1">
           <Button size="icon-sm" variant="ghost" aria-label="Previous week" disabled={offset <= -(WEEKS - 1)} onClick={() => setOffset(o => o - 1)}>
             <ChevronLeft className="size-4" />
@@ -72,14 +90,19 @@ export function GoalsPanel({ project, canEdit }: { project: Project; canEdit: bo
           <Button size="icon-sm" variant="ghost" aria-label="Next week" disabled={offset >= 0} onClick={() => setOffset(o => o + 1)}>
             <ChevronRight className="size-4" />
           </Button>
+          {canEdit && !project && mine.some(g => g.scope === 'person') && <RemindButton />}
           {canEdit && <Button size="sm" variant="primary" className="ml-2" onClick={() => setEditing('new')}><Plus className="size-3.5" />Goal</Button>}
         </div>
       </div>
 
       {!mine.length ? (
         <div className="rounded-2xl border border-dashed border-line bg-surface">
-          <EmptyState icon={Target} title="No goals yet" className="py-8">
-            Write what the team should achieve each week, e.g. <em>20 potential clients contacted each</em>, <em>60 as a team</em>, or <em>1–6 customers won</em>. Progress is tracked automatically.
+          <EmptyState icon={Target} title={project ? 'No goals yet' : 'No team goals yet'} className="py-8">
+            {project
+              ? <>Write what the team should achieve each week, e.g. <em>20 potential clients contacted each</em>, <em>60 as a team</em>, or <em>1–6 customers won</em>. Progress is tracked automatically.</>
+              : canEdit
+                ? <>Set targets for the whole company, e.g. <em>30 potential clients contacted as a team</em> and <em>10 each</em>. They repeat every week and are counted automatically.</>
+                : <>A super admin hasn't set team goals yet.</>}
             {canEdit && <div className="mt-3"><Button variant="primary" size="sm" onClick={() => setEditing('new')}><Plus className="size-3.5" />Add a goal</Button></div>}
           </EmptyState>
         </div>
@@ -119,7 +142,7 @@ export function GoalsPanel({ project, canEdit }: { project: Project; canEdit: bo
                   <div className="min-w-0 flex-1">
                     <p className="font-medium leading-snug">{g.title}</p>
                     <p className="text-xs text-muted">
-                      {m.label} · {g.scope === 'person' ? 'each person' : 'whole team'} · {g.counts === 'project' ? 'this project' : 'whole pipeline'}
+                      {m.label} · {g.scope === 'person' ? 'each person' : 'whole team'}{project ? ` · ${g.counts === 'project' ? 'this project' : 'whole pipeline'}` : ' · every week'}
                     </p>
                   </div>
                   {headline && <span className={cn('rounded-md px-1.5 py-0.5 text-[11px] font-semibold', VERDICT[headline].cls)}>{VERDICT[headline].label}</span>}
@@ -154,7 +177,7 @@ export function GoalsPanel({ project, canEdit }: { project: Project; canEdit: bo
                     <li className="pt-1 text-xs text-muted">{hitPeople} of {rows.length} hit the target · team total {total}</li>
                   </ul>
                 ) : (
-                  <p className="text-sm text-muted">Add a lead or members to the project to track this per person.</p>
+                  <p className="text-sm text-muted">{project ? 'Add a lead or members to the project to track this per person.' : 'No active team members yet.'}</p>
                 )}
 
                 <div className="mt-4 flex items-end gap-1" aria-label="Last 8 weeks">
@@ -175,7 +198,32 @@ export function GoalsPanel({ project, canEdit }: { project: Project; canEdit: bo
         </div>
       )}
 
-      <GoalDialog open={!!editing} projectId={project.id} goal={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
+      <GoalDialog open={!!editing} projectId={project?.id ?? null} goal={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
     </section>
+  )
+}
+
+/** Super admin: remind everyone below their weekly target now (also sent automatically Mon, Wed and Fri). */
+function RemindButton() {
+  const [busy, setBusy] = useState(false)
+  async function remind() {
+    setBusy(true)
+    const { data, error } = await supabase.rpc('remind_team_now')
+    setBusy(false)
+    if (error) {
+      toast.error('Could not send reminders', {
+        description: /remind_team_now|schema cache/i.test(error.message)
+          ? 'Run the reminders script (20261230000000_goal_reminders.sql) in Supabase first.' : error.message,
+      })
+      return
+    }
+    const n = data as number
+    toast.success(n ? `Reminded ${n} ${n === 1 ? 'person' : 'people'}` : 'Nobody to remind',
+      { description: n ? 'Everyone below target got a notification.' : 'Everyone has hit the target, or was already reminded today.' })
+  }
+  return (
+    <Button size="sm" className="ml-2" loading={busy} onClick={remind} title="Also sent automatically on Monday, Wednesday and Friday morning">
+      <BellRing className="size-3.5" />Remind everyone
+    </Button>
   )
 }
