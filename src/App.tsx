@@ -18,6 +18,7 @@ import { ClientSheet, type ClientSheetTab } from '@/components/ClientSheet'
 import { ProjectsPage } from '@/components/projects/ProjectsPage'
 import { ProjectView } from '@/components/projects/ProjectView'
 import { MyTasksPage } from '@/components/tasks/TaskList'
+import { AssistantSheet } from '@/components/assistant/AssistantSheet'
 import { Button, EmptyState, Sheet, hasOpenOverlay } from '@/components/ui'
 
 export default function App() {
@@ -82,6 +83,7 @@ function Workspace({ userId }: { userId: string }) {
   const setView = (v: View) => { setViewRaw(v); setProjectId(null) }
   const [filters, setFilters] = useState<Filters>({ q: '', owner: 'all', channel: '', dueOnly: false })
   const [sheet, setSheet] = useState<SheetTarget>(null)
+  const [assistant, setAssistant] = useState<{ open: boolean; clientId: string | null }>({ open: false, clientId: null })
   const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -124,6 +126,7 @@ function Workspace({ userId }: { userId: string }) {
       if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
       if (e.key === '/') { e.preventDefault(); searchRef.current?.focus() }
       else if (e.key === 'n') { e.preventDefault(); setSheet({ new: true }) }
+      else if (e.key === 'c') { e.preventDefault(); setAssistant({ open: true, clientId: null }) }
       else if (e.key === '1') setView('board')
       else if (e.key === '2') setView('table')
       else if (e.key === '3') setView('dashboard')
@@ -163,7 +166,7 @@ function Workspace({ userId }: { userId: string }) {
 
   return (
     <div className="flex h-dvh flex-col">
-      <Header view={view} onView={setView} onNotification={onNotification} />
+      <Header view={view} onView={setView} onNotification={onNotification} onAssistant={() => setAssistant({ open: true, clientId: null })} />
       {(view === 'board' || view === 'table') && (
         <Toolbar filters={filters} onFilters={setFilters} searchRef={searchRef}
           count={filtered.length} total={clients.length} onNew={() => setSheet({ new: true })} />
@@ -186,7 +189,7 @@ function Workspace({ userId }: { userId: string }) {
           projectsData.loading ? <FullscreenSpinner /> : projectsData.error ? (
             <EmptyState icon={AlertTriangle} title="Couldn't load projects" className="flex-1">
               <p className="mb-3">{projectsData.error}</p>
-              <p className="mb-3 text-xs">If this is a new setup, run <code>20261221000000_projects.sql</code> and then <code>20261222000000_task_columns.sql</code> <code>20261223000000_unique_tab_names.sql</code> and <code>20261224000000_tab_stages.sql</code>, <code>20261225000000_pipeline_stages.sql</code>, <code>20261226000000_client_tasks.sql</code>, <code>20261229000000_team_goals.sql</code>, <code>20261230000000_goal_reminders.sql</code> in Supabase → SQL Editor.</p>
+              <p className="mb-3 text-xs">If this is a new setup, run <code>20261221000000_projects.sql</code> and then <code>20261222000000_task_columns.sql</code> <code>20261223000000_unique_tab_names.sql</code> and <code>20261224000000_tab_stages.sql</code>, <code>20261225000000_pipeline_stages.sql</code>, <code>20261226000000_client_tasks.sql</code>, <code>20261229000000_team_goals.sql</code>, <code>20261230000000_goal_reminders.sql</code>, <code>20261231000000_ai_assist.sql</code> in Supabase → SQL Editor.</p>
               <Button onClick={projectsData.reload}>Try again</Button>
             </EmptyState>
           ) : activeTab ? (
@@ -213,7 +216,11 @@ function Workspace({ userId }: { userId: string }) {
         defaultProjectId={sheet && 'new' in sheet ? sheet.projectId ?? null : null}
         onClose={() => setSheet(null)}
         onCreated={c => setSheet({ id: c.id })}
+        onAskClaude={id => setAssistant({ open: true, clientId: id })}
       />
+      <AssistantSheet open={assistant.open} contextClientId={assistant.clientId}
+        onClose={() => setAssistant(a => ({ ...a, open: false }))}
+        onOpenClient={id => setSheet({ id })} />
     </div>
   )
 }

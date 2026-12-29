@@ -236,3 +236,34 @@ export interface GoalStatRow {
   metric: GoalMetric
   n: number
 }
+
+/** One Claude analysis or draft for a client, kept as a record (table ai_runs). */
+export interface AiAnalysis {
+  /** What changed or was found since the previous analysis (missing on older runs). */
+  whats_new?: string[]
+  summary: string
+  score: 1 | 2 | 3 | 4 | 5
+  score_reason: string
+  weakness: string
+  swot: { strengths: string; weaknesses: string; opportunities: string; threats: string }
+  offer: { service: 'website' | 'website_redesign' | 'system' | 'hosting' | 'social_media' | 'other'; pitch: string }
+  talking_points: string[]
+  next_steps: string[]
+  missing_info: string[]
+  sources: string[]
+}
+export interface AiDraft { subject: string; message: string; tip: string }
+export type DraftInput = {
+  format: 'email' | 'dm'; channel?: string; language: 'en' | 'sw'
+  purpose: 'first_contact' | 'follow_up' | 'proposal' | 'thank_you'; instructions?: string
+}
+export type AiRun = {
+  id: string | null
+  client_id: string
+  model: string
+  created_by: string | null
+  created_at: string
+} & (
+  | { kind: 'analysis'; input: { research: boolean }; output: AiAnalysis }
+  | { kind: 'draft'; input: DraftInput; output: AiDraft }
+)

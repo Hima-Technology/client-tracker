@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import {
   DndContext, PointerSensor, TouchSensor, closestCenter, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core'
-import { ChartColumn, ListChecks, LogOut, Moon, Plus, ShieldCheck, SquareKanban, Sun, Table2, UserRoundCog, Users } from 'lucide-react'
+import { Bot, ChartColumn, ListChecks, LogOut, Moon, Plus, ShieldCheck, SquareKanban, Sun, Table2, UserRoundCog, Users } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useData } from '@/hooks/useData'
 import { useProjects } from '@/hooks/useProjects'
@@ -26,8 +26,8 @@ const VIEWS: { id: View; label: string; icon: typeof Table2; key: string }[] = [
   { id: 'tasks', label: 'My tasks', icon: ListChecks, key: 't' },
 ]
 
-export function Header({ view, onView, onNotification }: {
-  view: View; onView: (v: View) => void; onNotification: (n: AppNotification) => void
+export function Header({ view, onView, onNotification, onAssistant }: {
+  view: View; onView: (v: View) => void; onNotification: (n: AppNotification) => void; onAssistant: () => void
 }) {
   const { session, signOut } = useAuth()
   const { profiles, isAdmin } = useData()
@@ -76,6 +76,9 @@ export function Header({ view, onView, onNotification }: {
         </nav>
 
         <div className="flex shrink-0 items-center gap-1 sm:ml-auto">
+          <Button variant="ghost" size="sm" onClick={onAssistant} title="Chat with Claude (press c)" className="gap-1.5">
+            <Bot className="size-4" /><span className="hidden sm:inline">Claude</span>
+          </Button>
           {session && <NotificationBell userId={session.user.id} onOpen={onNotification} />}
           <Button variant="ghost" size="icon" onClick={toggle} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
             {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}

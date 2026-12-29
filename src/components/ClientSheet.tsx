@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ExternalLink, History, Info, Sparkles, Trash2, X, ListChecks } from 'lucide-react'
+import { Bot, ExternalLink, History, Info, Sparkles, Trash2, X, ListChecks } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useData } from '@/hooks/useData'
 import { useProjects } from '@/hooks/useProjects'
@@ -8,13 +8,14 @@ import type { Client, ClientInput } from '@/lib/types'
 import { cn, displayName, formatDate, normalizeUrl, prettyUrl, timeAgo, todayISO } from '@/lib/utils'
 import { ActivityFeed } from './ActivityFeed'
 import { ClientTasks } from './tasks/TaskList'
+import { ClaudePanel } from './ClaudePanel'
 import { Button, ConfirmDialog, Field, Input, Select, Sheet, Stars, Textarea } from './ui'
 import { ClientStageBadge } from './StageChip'
 
-export type ClientSheetTab = 'details' | 'swot' | 'tasks' | 'activity'
+export type ClientSheetTab = 'details' | 'swot' | 'tasks' | 'claude' | 'activity'
 type Tab = ClientSheetTab
 
-const EMPTY: ClientInput = {
+export const EMPTY_CLIENT: ClientInput = {
   name: '', handle: '', channel: '', url: '', contact: '', status: 'new', score: 3,
   weakness: '', notes: '', swot_s: '', swot_w: '', swot_o: '', swot_t: '', follow_up_on: null, owner_id: null, project_id: null,
 }
@@ -40,13 +41,15 @@ const FOLLOW_UPS = [
   { label: 'In 2 weeks', days: 14 },
 ]
 
-export function ClientSheet({ open, client, defaultProjectId = null, initialTab = 'details', onClose, onCreated }: {
+export function ClientSheet({ open, client, defaultProjectId = null, initialTab = 'details', onClose, onCreated, onAskClaude }: {
   open: boolean
   client: Client | null
   defaultProjectId?: string | null
   initialTab?: ClientSheetTab
   onClose: () => void
   onCreated: (c: Client) => void
+  /** Open the Claude chat about this client. */
+  onAskClaude?: (clientId: string) => void
 }) {
   const { session } = useAuth()
   const { profiles, create, update, remove, stages, stageOf, pipelineReady } = useData()
@@ -54,7 +57,7 @@ export function ClientSheet({ open, client, defaultProjectId = null, initialTab 
   const openTaskCount = client ? tasks.filter(t => t.client_id === client.id && t.status !== 'done').length : 0
   const isNew = !client
   const initial = useMemo(
-    () => (client ? toInput(client) : { ...EMPTY, owner_id: session?.user.id ?? null, project_id: defaultProjectId }),
+    () => (client ? toInput(client) : { ...EMPTY_CLIENT, owner_id: session?.user.id ?? null, project_id: defaultProjectId }),
     // Re-derive only when the server copy changes.
     [client?.id, client?.updated_at],
   )
@@ -112,6 +115,7 @@ export function ClientSheet({ open, client, defaultProjectId = null, initialTab 
     { id: 'swot', label: 'SWOT', icon: Sparkles, badge: `${swotCount}/4` },
     ...(!isNew ? [
       { id: 'tasks' as const, label: 'Tasks', icon: ListChecks, badge: openTaskCount ? String(openTaskCount) : undefined },
+      { id: 'claude' as const, label: 'Claude', icon: Bot },
       { id: 'activity' as const, label: 'Activity', icon: History },
     ] : []),
   ]
@@ -137,6 +141,11 @@ export function ClientSheet({ open, client, defaultProjectId = null, initialTab 
             {!isNew && client.url && (
               <Button variant="ghost" size="icon" onClick={() => window.open(normalizeUrl(client.url), '_blank', 'noopener')} aria-label="Open website" title={prettyUrl(client.url)}>
                 <ExternalLink className="size-4" />
+              </Button>
+            )}
+            {!isNew && onAskClaude && (
+              <Button variant="ghost" size="sm" onClick={() => onAskClaude(client.id)} title="Chat with Claude about this client">
+                <Bot className="size-4" />Ask Claude
               </Button>
             )}
             {!isNew && (
@@ -172,6 +181,13 @@ export function ClientSheet({ open, client, defaultProjectId = null, initialTab 
       ) : tab === 'tasks' && client ? (
         <div className="scroll-thin flex-1 overflow-y-auto px-5 py-5 sm:px-6">
           <ClientTasks client={client} />
+        </div>
+      ) : tab === 'claude' && client ? (
+        <div className="scroll-thin flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+          <ClaudePanel client={client} onApply={patch => {
+            for (const [k, v] of Object.entries(patch)) set(k as keyof ClientInput, v as never)
+            setTab('notes' in patch ? 'details' : 'swot')
+          }} />
         </div>
       ) : (
         <form onSubmit={save} className="flex min-h-0 flex-1 flex-col"

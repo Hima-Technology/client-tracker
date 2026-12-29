@@ -51,6 +51,7 @@ export function TabDialog({ open, tab, onClose, onCreated }: {
           <li>Then <code className="text-fg">supabase/migrations/20261226000000_client_tasks.sql</code>.</li>
           <li>Then <code className="text-fg">supabase/migrations/20261229000000_team_goals.sql</code>.</li>
           <li>Then <code className="text-fg">supabase/migrations/20261230000000_goal_reminders.sql</code>.</li>
+          <li>Then <code className="text-fg">supabase/migrations/20261231000000_ai_assist.sql</code>.</li>
           <li>Come back and press “check again”.</li>
         </ol>
       </Dialog>
