@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   DndContext, PointerSensor, TouchSensor, closestCenter, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core'
@@ -33,6 +33,11 @@ export function Header({ view, onView, onNotification, onAssistant }: {
   const { profiles, isAdmin } = useData()
   const { tabs, tasks } = useProjects()
   const [teamOpen, setTeamOpen] = useState(false)
+  useEffect(() => {
+    const open = () => setProfileOpen(true)
+    window.addEventListener('ct-open-profile', open)
+    return () => window.removeEventListener('ct-open-profile', open)
+  }, [])
   const me_ = session?.user.id
   const myOpen = tasks.filter(t => t.assignee_id === me_ && t.status !== 'done')
   const myOverdue = myOpen.some(t => t.due_on && t.due_on < todayISO())

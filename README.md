@@ -35,7 +35,7 @@ Shortcuts: `/` search · `n` new client · `1` `2` `3` switch views · `t` my ta
 ### 1. Supabase project
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. **SQL Editor** → paste and run `supabase/migrations/20260927000000_init.sql`, then `supabase/migrations/20261221000000_projects.sql`, then `supabase/migrations/20261222000000_task_columns.sql`, then `supabase/migrations/20261223000000_unique_tab_names.sql`, then `supabase/migrations/20261224000000_tab_stages.sql`, then `supabase/migrations/20261225000000_pipeline_stages.sql`, then `supabase/migrations/20261226000000_client_tasks.sql`, then `supabase/migrations/20261229000000_team_goals.sql`, then `supabase/migrations/20261230000000_goal_reminders.sql`, then `supabase/migrations/20261231000000_ai_assist.sql`.
+2. **SQL Editor** → paste and run `supabase/migrations/20260927000000_init.sql`, then `supabase/migrations/20261221000000_projects.sql`, then `supabase/migrations/20261222000000_task_columns.sql`, then `supabase/migrations/20261223000000_unique_tab_names.sql`, then `supabase/migrations/20261224000000_tab_stages.sql`, then `supabase/migrations/20261225000000_pipeline_stages.sql`, then `supabase/migrations/20261226000000_client_tasks.sql`, then `supabase/migrations/20261229000000_team_goals.sql`, then `supabase/migrations/20261230000000_goal_reminders.sql`, then `supabase/migrations/20261231000000_ai_assist.sql`, then `supabase/migrations/20270101000000_personal_ai_keys.sql`.
    (Or with the CLI: `supabase link --project-ref <ref> && supabase db push`.)
 3. **Authentication → Sign In / Providers**: turn **off** "Allow new users to sign up". Only invited people get in.
 4. **Authentication → URL Configuration**: set *Site URL* to where the app is hosted (e.g. `https://clients.himatech.co.tz`), and add `http://localhost:5173` to redirect URLs for development.
@@ -51,10 +51,10 @@ update public.profiles set is_active = false where email = 'person@example.com';
 
 The same function also powers the **Claude chat** (header button). Each client has a **Claude** tab that analyses the client (SWOT, 1–5 score, main gap, best offer, talking points, next steps, what's new since the last analysis; optionally after looking at their website) and drafts emails / DMs in English or Kiswahili. It runs in the `ai-assist` Edge Function so the Anthropic API key stays on the server.
 
-1. Get an Anthropic API key at [platform.claude.com](https://platform.claude.com) (a Claude Console account, separate from claude.ai).
-2. Supabase → **Edge Functions → Secrets** → add `ANTHROPIC_API_KEY`.
-3. Supabase → **Edge Functions → Deploy a new function → Via editor**, name it `ai-assist`, paste `supabase/functions/ai-assist/index.ts`, deploy.
+1. Run `supabase/migrations/20261231000000_ai_assist.sql` and then `supabase/migrations/20270101000000_personal_ai_keys.sql` (uses Supabase Vault).
+2. Supabase → **Edge Functions → Deploy a new function → Via editor**, name it `ai-assist`, paste `supabase/functions/ai-assist/index.ts`, deploy.
    (Or with the CLI: `supabase functions deploy ai-assist`.)
+3. **Each person adds their own Anthropic API key**: account menu → *Profile & password* → *Claude API key*. Keys are created at [platform.claude.com](https://platform.claude.com) (a Claude Console account, separate from claude.ai), and each person's use is billed to their own account. The key is checked with Anthropic, stored encrypted in Vault, and never sent back to the browser (only a hint like `sk-ant-…a1b2`). There is no shared team key.
 
 Client details (and anything read from their website) are sent to Anthropic to produce the answer. It uses Claude Opus 5.6, which requires 30-day data retention on the Anthropic organization. Rough cost: a draft about US$0.02–0.05, an analysis about US$0.05 without web research and up to about US$0.30 with it (pages read count as input, plus web search fees of $10 per 1,000 searches, at most 4 per analysis).
 
@@ -91,6 +91,7 @@ supabase start                      # uses the ports in supabase/config.toml (55
 | `tabs`       | Custom header sections, shared by the team. A tab with projects in it can't be deleted. |
 | `projects` / `project_members` | Internal projects: lead, members, status, dates. `clients.project_id` links clients to a project. |
 | `pipeline_automations` | “When a client enters this column, create this task” rules. |
+| `ai_keys` | Each person's own Anthropic API key: only a hint is readable; the key itself is in Supabase Vault and read only by the Edge Function. |
 | `ai_runs` | Every Claude analysis and draft for a client (input, output, model, who ran it). Read-only once saved. |
 | `pipeline_stages` | The Pipeline board's columns. `kind` (one of the six built-in stages) drives stats and goals; `clients.stage_id` places a client. |
 | `tab_stages` | Columns of a tab's project board. `projects.stage_id` places a project; any teammate can move cards via `move_project_stage()`. |

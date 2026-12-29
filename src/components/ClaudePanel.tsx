@@ -3,6 +3,9 @@ import { Check, Copy, ExternalLink, Globe, Mail, MessageCircle, PenLine, Sparkle
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { useData } from '@/hooks/useData'
+import { useAuth } from '@/hooks/useAuth'
+import { useAiKey } from '@/hooks/useAiKey'
+import { NeedsClaudeKey } from './NeedsClaudeKey'
 import { CHANNELS, SWOT } from '@/lib/constants'
 import type { AiAnalysis, AiDraft, AiRun, Client, ClientInput, DraftInput } from '@/lib/types'
 import { cn, displayName, formatDate, timeAgo } from '@/lib/utils'
@@ -19,7 +22,7 @@ const PURPOSES: { id: DraftInput['purpose']; label: string }[] = [
   { id: 'proposal', label: 'Proposal / offer' },
   { id: 'thank_you', label: 'Thank you' },
 ]
-export const SETUP_HINT = 'Set up the Claude assistant first: run 20261231000000_ai_assist.sql, deploy the ai-assist Edge Function and add the ANTHROPIC_API_KEY secret (see README).'
+export const SETUP_HINT = 'Set up the Claude assistant first: run 20261231000000_ai_assist.sql and 20270101000000_personal_ai_keys.sql, and deploy the ai-assist Edge Function (see README).'
 
 /** Call the ai-assist Edge Function; the API key stays on the server. */
 async function callClaude(body: Record<string, unknown>): Promise<AiRun | null> {
@@ -30,7 +33,7 @@ async function callClaude(body: Record<string, unknown>): Promise<AiRun | null> 
     if (ctx && typeof ctx.json === 'function') {
       try { msg = (await ctx.json()).error ?? msg } catch { /* keep the generic message */ }
     }
-    if (/Failed to send a request|not found|404/i.test(msg)) msg = SETUP_HINT
+    if (/Failed to send a request|Requested function was not found/i.test(msg)) msg = SETUP_HINT
     toast.error('Claude could not help', { description: msg })
     return null
   }
@@ -49,6 +52,8 @@ export const emailOf = (s: string) => s.match(/[^\s@]+@[^\s@]+\.[^\s@]+/)?.[0] ?
  */
 export function ClaudePanel({ client, onApply }: { client: Client; onApply: (patch: Partial<ClientInput>) => void }) {
   const { profiles } = useData()
+  const { session } = useAuth()
+  const { hasKey, loading: keyLoading } = useAiKey(session?.user.id)
   const [runs, setRuns] = useState<AiRun[]>([])
   const [shown, setShown] = useState<{ analysis: AiRun | null; draft: AiRun | null }>({ analysis: null, draft: null })
 
@@ -75,6 +80,7 @@ export function ClaudePanel({ client, onApply }: { client: Client; onApply: (pat
         <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent" />
         <span>Claude reads this client's details and history (and, if you allow it, their website) to help. It can be wrong, so check before you use it. Every result is kept below for the team.</span>
       </p>
+      {!keyLoading && !hasKey && <NeedsClaudeKey />}
       <AnalyseCard client={client} run={shown.analysis} onRun={add} onApply={onApply}
         previous={shown.analysis ? runs.filter(r => r.kind === 'analysis' && r.created_at < shown.analysis!.created_at)[0] ?? null : null} />
       <DraftCard client={client} run={shown.draft} onRun={add} />

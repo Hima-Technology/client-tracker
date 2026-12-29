@@ -189,7 +189,7 @@ function Workspace({ userId }: { userId: string }) {
           projectsData.loading ? <FullscreenSpinner /> : projectsData.error ? (
             <EmptyState icon={AlertTriangle} title="Couldn't load projects" className="flex-1">
               <p className="mb-3">{projectsData.error}</p>
-              <p className="mb-3 text-xs">If this is a new setup, run <code>20261221000000_projects.sql</code> and then <code>20261222000000_task_columns.sql</code> <code>20261223000000_unique_tab_names.sql</code> and <code>20261224000000_tab_stages.sql</code>, <code>20261225000000_pipeline_stages.sql</code>, <code>20261226000000_client_tasks.sql</code>, <code>20261229000000_team_goals.sql</code>, <code>20261230000000_goal_reminders.sql</code>, <code>20261231000000_ai_assist.sql</code> in Supabase → SQL Editor.</p>
+              <p className="mb-3 text-xs">If this is a new setup, run <code>20261221000000_projects.sql</code> and then <code>20261222000000_task_columns.sql</code> <code>20261223000000_unique_tab_names.sql</code> and <code>20261224000000_tab_stages.sql</code>, <code>20261225000000_pipeline_stages.sql</code>, <code>20261226000000_client_tasks.sql</code>, <code>20261229000000_team_goals.sql</code>, <code>20261230000000_goal_reminders.sql</code>, <code>20261231000000_ai_assist.sql</code>, <code>20270101000000_personal_ai_keys.sql</code> in Supabase → SQL Editor.</p>
               <Button onClick={projectsData.reload}>Try again</Button>
             </EmptyState>
           ) : activeTab ? (

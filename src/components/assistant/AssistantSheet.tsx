@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Bot, Globe, Loader2, RotateCcw, Search, SendHorizonal, Users, X } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useData } from '@/hooks/useData'
+import { useAiKey } from '@/hooks/useAiKey'
+import { NeedsClaudeKey } from '../NeedsClaudeKey'
 import { isCard, useClaudeChat, type ChatBlock, type ChatMessage } from '@/hooks/useClaudeChat'
 import { cn } from '@/lib/utils'
 import { Button, Sheet, Textarea } from '../ui'
@@ -30,6 +32,8 @@ export function AssistantSheet({ open, onClose, contextClientId, onOpenClient }:
   const { session } = useAuth()
   const { clients } = useData()
   const { messages, decisions, busy, send, decide, reset } = useClaudeChat(session!.user.id)
+  const { hasKey, loading: keyLoading, reload: reloadKey } = useAiKey(session!.user.id)
+  useEffect(() => { if (open) reloadKey() }, [open, reloadKey])
   const [text, setText] = useState('')
   const [research, setResearch] = useState(true)
   const end = useRef<HTMLDivElement>(null)
@@ -69,7 +73,8 @@ export function AssistantSheet({ open, onClose, contextClientId, onOpenClient }:
       </div>
 
       <div className="scroll-thin flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        {!messages.length && (
+        {!keyLoading && !hasKey && <NeedsClaudeKey />}
+        {!messages.length && hasKey && (
           <div className="mx-auto max-w-md py-8 text-center">
             <Bot className="mx-auto mb-3 size-8 text-accent" />
             <p className="mb-1 font-medium">Ask Claude to fill in details, analyse, plan or write.</p>

@@ -70,6 +70,9 @@ export function useClaudeChat(userId: string) {
       if (ctx && typeof ctx.json === 'function') {
         try { msg = (await ctx.json()).error ?? msg } catch { /* keep the generic message */ }
       }
+      if (/Failed to send a request|Requested function was not found/i.test(msg)) {
+        msg = 'The ai-assist function is not deployed on Supabase yet. A super admin deploys it under Edge Functions (see README).'
+      }
       toast.error('Claude could not answer', { description: msg })
       // Take the message back out so the conversation stays valid; keep the text for retrying.
       setState({ messages, decisions })

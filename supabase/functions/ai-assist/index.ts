@@ -1,8 +1,9 @@
 // Claude assistant for the CRM: analyse a client (SWOT, score, offer, next steps) or draft an email / DM.
 // Runs as a Supabase Edge Function so the Anthropic API key never reaches the browser.
 //
-// Secrets (Supabase → Edge Functions → Secrets): ANTHROPIC_API_KEY.
-// SUPABASE_URL and SUPABASE_ANON_KEY are provided by Supabase automatically.
+// Everyone uses their own Claude: each person saves their own Anthropic API key (Profile → Claude API key),
+// stored encrypted in Supabase Vault and read here with the service role. No shared key.
+// SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
 
 import Anthropic from 'npm:@anthropic-ai/sdk@1.25.0'
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -29,6 +30,7 @@ Be concrete and honest. Base claims on the client record and on what you actuall
 numbers, names or quotes. If something is unknown, say so and list it as missing information.`
 
 type Action =
+  | { action: 'save_key'; client_id?: undefined; key: string }
   | { action: 'chat'; client_id?: undefined; messages: Anthropic.Beta.BetaMessageParam[]; context_client_id?: string | null; research?: boolean }
   | { action: 'analyse'; client_id: string; research?: boolean }
   | {
@@ -97,9 +99,6 @@ Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ error: 'Use POST' }, 405)
 
-  const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
-  if (!apiKey) return json({ error: 'The ANTHROPIC_API_KEY secret is not set for this function.' }, 500)
-
   // Act as the signed-in person, so row-level security decides what they can read.
   const auth = req.headers.get('Authorization') ?? ''
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
@@ -111,7 +110,30 @@ Deno.serve(async req => {
 
   let body: Action
   try { body = await req.json() } catch { return json({ error: 'Invalid request' }, 400) }
-  if (body?.action === 'chat') return handleChat(new Anthropic({ apiKey }), db, user.id, body)
+
+  // Saving a key: check it with Anthropic first (a free models lookup), then store it in Vault.
+  if (body?.action === 'save_key') {
+    const key = String(body.key ?? '').trim()
+    try {
+      await new Anthropic({ apiKey: key, maxRetries: 0 }).models.retrieve(MODEL)
+    } catch (e) {
+      if (e instanceof Anthropic.AuthenticationError) return json({ error: 'Anthropic did not accept this key. Copy it again from platform.claude.com → API keys.' }, 400)
+      if (e instanceof Anthropic.PermissionDeniedError) return json({ error: `This key cannot use ${MODEL}. Check your Anthropic organization settings.` }, 400)
+      if (e instanceof Anthropic.APIError) return json({ error: `Anthropic error (${e.status}): ${e.message}` }, 502)
+      return json({ error: 'Could not check the key. Try again.' }, 502)
+    }
+    const { data, error } = await db.rpc('set_my_ai_key', { p_key: key })
+    if (error) return json({ error: error.message }, 400)
+    return json({ hint: data })
+  }
+
+  // Everything else runs on the signed-in person's own key.
+  const service = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const { data: apiKey, error: keyError } = await service.rpc('get_ai_key', { p_user: user.id })
+  if (keyError) return json({ error: `Could not read your Claude key: ${keyError.message}` }, 500)
+  if (!apiKey) return json({ error: 'Add your own Anthropic API key first: account menu → Profile & password → Claude API key.', code: 'no_key' }, 400)
+
+  if (body?.action === 'chat') return handleChat(new Anthropic({ apiKey: apiKey as string }), db, user.id, body)
   if (!body?.client_id || (body.action !== 'analyse' && body.action !== 'draft')) return json({ error: 'Invalid request' }, 400)
 
   const [clientRes, actsRes, meRes, prevRes] = await Promise.all([
@@ -188,7 +210,7 @@ Make it personal to this client, using what the record says about them. One clea
 ${body.format === 'email' ? 'Keep the email under 180 words, with a short specific subject line.' : 'Keep the DM short and friendly: 3-6 sentences, no subject line, suitable for a phone screen.'}`
   }
 
-  const anthropic = new Anthropic({ apiKey })
+  const anthropic = new Anthropic({ apiKey: apiKey as string })
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: prompt }]
 
   try {
@@ -231,8 +253,9 @@ ${body.format === 'email' ? 'Keep the email under 180 words, with a short specif
 
     return json({ run: run ?? { id: null, client_id: client.id, kind: body.action === 'analyse' ? 'analysis' : 'draft', input, output, model: response.model, created_by: user.id, created_at: new Date().toISOString() }, saved: !saveError })
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) return json({ error: 'The Anthropic API key is invalid. Check the ANTHROPIC_API_KEY secret.' }, 500)
-    if (e instanceof Anthropic.RateLimitError) return json({ error: 'Claude is busy right now. Try again in a minute.' }, 429)
+    if (e instanceof Anthropic.AuthenticationError) return json({ error: 'Your Anthropic API key was not accepted. Replace it in Profile & password → Claude API key.' }, 500)
+    if (e instanceof Anthropic.RateLimitError) return json({ error: 'Your Anthropic account hit its rate limit. Try again in a minute.' }, 429)
+    if (e instanceof Anthropic.APIError && (e.status === 402 || (e.status === 400 && /credit balance/i.test(e.message)))) return json({ error: 'Your Anthropic account is out of credit. Add credit at platform.claude.com → Billing.' }, 402)
     if (e instanceof Anthropic.APIError) return json({ error: `Claude error (${e.status}): ${e.message}` }, 502)
     return json({ error: e instanceof Error ? e.message : 'Something went wrong' }, 500)
   }
@@ -508,8 +531,9 @@ async function handleChat(anthropic: Anthropic, db: Db, userId: string, body: Ex
     }
     return json({ messages: added, model })
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) return json({ error: 'The Anthropic API key is invalid. Check the ANTHROPIC_API_KEY secret.' }, 500)
-    if (e instanceof Anthropic.RateLimitError) return json({ error: 'Claude is busy right now. Try again in a minute.' }, 429)
+    if (e instanceof Anthropic.AuthenticationError) return json({ error: 'Your Anthropic API key was not accepted. Replace it in Profile & password → Claude API key.' }, 500)
+    if (e instanceof Anthropic.RateLimitError) return json({ error: 'Your Anthropic account hit its rate limit. Try again in a minute.' }, 429)
+    if (e instanceof Anthropic.APIError && (e.status === 402 || (e.status === 400 && /credit balance/i.test(e.message)))) return json({ error: 'Your Anthropic account is out of credit. Add credit at platform.claude.com → Billing.' }, 402)
     if (e instanceof Anthropic.APIError) return json({ error: `Claude error (${e.status}): ${e.message}` }, 502)
     return json({ error: e instanceof Error ? e.message : 'Something went wrong' }, 500)
   }
